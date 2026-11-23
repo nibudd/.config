@@ -11,11 +11,13 @@ The dispatcher gives you:
 - `return_to`: the state the task goes back to after your state, or `null`. It is the last entry of `return_stack` in `state.yaml`.
 - `kind` and `tier`, when they are set.
 - `profile`: `full` or `lean`. Null means `full`. Your agent definition says what changes in `lean`.
+- `reviewer` is in `state.yaml`: `human` or `agent`. Null means `human`. It changes only the Wrap state and the `pr_review` and `pr_fix` states.
 - Other values that your agent definition names, for example a mode or critic models.
 
 ## Files and IDs
 
 - Read only the files that your agent definition names. Other agents own the other files.
+- Work in the repo paths in `state.yaml` `repos`, not in the directory that you start in. In the `lean` profile, each path is a git worktree.
 - Use the CLI `~/.claude/skills/build-it/scripts/bi.py`. Call it by its full path.
 - `decisions.yaml` is a top-level YAML list. `plan.yaml` holds a top-level `steps:` list, and `review.yaml` a top-level `rounds:` list. The templates hold only comments, so write the top-level key with the first entry.
 - Get each new ID from `bi.py next-id <key> <A|Q|D|F>`. Do not choose an ID yourself.

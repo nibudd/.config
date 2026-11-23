@@ -70,16 +70,17 @@ def origin_head(repo: Path) -> str | None:
 def cmd_init(args: argparse.Namespace) -> int:
     repo = Path(git(Path(args.repo), "rev-parse", "--show-toplevel"))
     branch = git(repo, "branch", "--show-current")
-    if not args.ticket and not branch:
-        print("HEAD is detached, so no branch names the task. Check out a branch or pass --ticket.", file=sys.stderr)
+    work_branch = args.worktree or branch
+    if not work_branch:
+        print("HEAD is detached, so no branch names the task. Check out a branch or pass --worktree <new branch>.", file=sys.stderr)
         return 1
-    if not args.ticket and workflow.is_default_branch(branch, origin_head(repo)):
+    if workflow.is_default_branch(work_branch, origin_head(repo)):
         print(
-            f"{branch} is the default branch, so every task on it would share one key. Create a branch for the task or pass --ticket.",
+            f"{work_branch} is the default branch, so the task would commit to it. Create a branch for the task, or pass --worktree <new branch>.",
             file=sys.stderr,
         )
         return 1
-    key = workflow.derive_key(args.ticket, repo.name, branch)
+    key = workflow.derive_key(args.ticket, repo.name, work_branch)
     directory = task_dir(key)
     if (directory / "worklog.md").exists():
         print(f"{directory} holds an old task with a worklog.md. Use /build-it-v1 for it.", file=sys.stderr)
@@ -87,6 +88,18 @@ def cmd_init(args: argparse.Namespace) -> int:
     if read_yaml(directory / "state.yaml", {}).get("state"):
         print(f"{directory} already holds a task; resume it instead", file=sys.stderr)
         return 1
+    if args.worktree:
+        worktree = workflow.worktree_path(repo, args.worktree)
+        added = subprocess.run(
+            ["git", "-C", str(repo), "worktree", "add", "-q", "-b", args.worktree, str(worktree)], capture_output=True, text=True
+        )
+        if added.returncode != 0:
+            print(f"git worktree add failed:\n{added.stderr}", file=sys.stderr)
+            return 1
+        copy_repo_profile(repo, worktree)
+        here = {"path": str(worktree), "branch": args.worktree, "base": branch or None}
+    else:
+        here = {"path": str(repo), "branch": branch}
     directory.mkdir(parents=True, exist_ok=True)
     for template in TEMPLATES.iterdir():
         target = directory / template.name
@@ -94,11 +107,17 @@ def cmd_init(args: argparse.Namespace) -> int:
             shutil.copyfile(template, target)
     existing = {k: v for k, v in read_yaml(directory / "state.yaml", {}).items() if v is not None}
     state = {**read_yaml(TEMPLATES / "state.yaml", {}), **existing}
-    here = {"path": str(repo), "branch": branch}
-    state.update(key=key, kind=args.kind, profile=args.profile, repos=[*[r for r in state.get("repos", []) if r != here], here])
+    state.update(key=key, kind=args.kind, profile=args.profile, reviewer=args.reviewer, repos=[*[r for r in state.get("repos", []) if r != here], here])
     write_yaml(directory / "state.yaml", state)
     print(json.dumps({"key": key, "dir": str(directory)}))
     return 0
+
+
+def copy_repo_profile(repo: Path, worktree: Path) -> None:
+    profile = Path(".claude") / "repo-profile.local.json"
+    if (repo / profile).exists():
+        (worktree / profile).parent.mkdir(exist_ok=True)
+        shutil.copyfile(repo / profile, worktree / profile)
 
 
 def cmd_next_id(args: argparse.Namespace) -> int:
@@ -196,6 +215,8 @@ def main() -> int:
     init.add_argument("--ticket")
     init.add_argument("--kind", choices=workflow.KINDS)
     init.add_argument("--profile", choices=workflow.PROFILES)
+    init.add_argument("--reviewer", choices=workflow.REVIEWERS)
+    init.add_argument("--worktree", metavar="BRANCH")
     init.set_defaults(func=cmd_init)
     for name, func in (("validate", cmd_validate), ("baseline", cmd_baseline), ("tier-floor", cmd_tier_floor)):
         p = sub.add_parser(name)

@@ -26,7 +26,7 @@ Read `~/.claude/skills/build-it/agent-contract.md` first, then `~/.claude/skills
 - Run the design agenda in user-first mode, with the style questions in the same batches.
 - Reads: `brief.md`, `orient.md` (`full` profile only), `decisions.yaml`, the code.
 - Writes: `decisions.yaml`, and new `A` or `Q` lines in `brief.md`.
-- If `return_to` is `implement`, the Implement state found one decision point. Settle only that point.
+- If `return_to` is `implement`, the Implement state found one decision point. Settle only that point. In the `lean` profile, use one `ASK` in recommend-first mode, not the user-first batches.
 - Guards:
   - `finished` when every decision is `agreed` or `delegated`. `bi.py` sends the task back to `return_to`, or on to Direct (`full`) or Plan (`lean`).
   - `approach_changed` when a decision overturns `approach.md`.

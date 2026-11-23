@@ -18,11 +18,13 @@ Tools:
 
 ## 1. Find or start the task
 
-1. Derive the key from my CLAUDE.md rule: the ticket if I name one, else `<repo>_<branch>`.
-   - If I name no ticket and the branch is the default branch of the repo, do not derive a key. Every task on that branch would get the same key. Tell me to create a branch for the task or to name a ticket, and stop.
+1. Derive the key from my CLAUDE.md rule: the ticket if I name one, else `<repo>_<branch>`. For the `lean` profile, the branch is the new task branch of step 4.
+   - Outside the `lean` profile, if the branch is the default branch of the repo, do not derive a key. The task would commit to that branch. Tell me to create a branch for the task, and stop.
 2. If `~/.claude-work/<key>/worklog.md` exists, it is an old task. Tell me to use `/build-it-v1` for it, and stop.
 3. If `~/.claude-work/<key>/state.yaml` exists and its `state` is set, resume the task from that state. Tell me the state in one line.
-4. Otherwise, run `$BI init --repo . [--ticket <KEY>] [--profile lean]`. Use `--profile lean` only when I ask for the lean profile or for an autonomous run. It prints the key and creates the task files from the templates.
+4. Otherwise, run `$BI init --repo . [--ticket <KEY>] [--profile lean --worktree <branch>] [--reviewer agent]`. It prints the key and creates the task files from the templates.
+   - Use `--profile lean` only when I ask for the lean profile or for an autonomous run. With it, always give `--worktree` with a new branch name: `<ticket>/<slug>` when I name a ticket, else `<slug>`. The slug is two to four words from the task, joined with dashes. `init` creates a git worktree on that branch, next to the repo, and records it in `repos`.
+   - Use `--reviewer agent` when I say that an agent reviews the PR. Otherwise I review it.
 5. If the task touches more than one repo, tell me. The `repos` list in `state.yaml` is the record of every repo and branch.
 
 ## Profiles
@@ -30,7 +32,14 @@ Tools:
 The `profile` field in `state.yaml` is `full` (or null) or `lean`. I change it with `$BI set <key> profile <name>`.
 
 - `full` runs every state. Use it when I take part in the task.
-- `lean` is for autonomous runs. It skips Orient and Direct. Plan writes `approach.md` and skips `plan-critic`. Review runs one round with one `diff-critic` and one `refuter` for all findings. The Fix state does not run a second review. Implement never pauses for the five-step summary. Plan and Review have no gate, and Wrap does not ask. Start `bi-implement` with `model: sonnet`. After Wrap, do not run a separate code review of the branch. The user reviews the prototype.
+- `lean` is for autonomous runs. It skips Orient and Direct. Plan writes `approach.md` and skips `plan-critic`. Review runs one round with one `diff-critic` and one `refuter` for all findings. The Fix state does not run a second review. Implement never pauses for the five-step summary, and it stops for a decision gate only on an owned path at the High tier. Plan and Review have no gate, and Wrap does not ask. Wrap opens draft PRs when no prose marker remains. After one full-suite failure, a second one stops the task with an `ASK`. Start `bi-implement` with `model: sonnet`.
+
+## Reviewer
+
+The `reviewer` field in `state.yaml` is `human` (or null) or `agent`. It is independent of the profile. I change it with `$BI set <key> reviewer <name>`.
+
+- `human`: the task ends after Wrap opens the PRs. I review them.
+- `agent`: after Wrap opens the PRs, the task goes to `pr_review` and, if a finding survives, to `pr_fix`. These states review the PRs at the full strength of the tier, fix the findings, push the fixes, and write the result to `handback.md`. They do not post on the PR. The PRs stay drafts, and I mark them ready.
 
 `bi.py` refuses the transitions that a profile does not have, so a lean task cannot go to Orient or Direct.
 
@@ -58,8 +67,14 @@ Repeat until the state is `done`:
 | review | `bi-review` | `round: 1`, `critic_models`, `base` |
 | fix | `bi-implement`, then `bi-review` | `mode: fix`. Then `round: 2`, the fix commit range from the implement summary, `critic_models`, `base` |
 | wrap | `bi-wrap` | — |
+| pr_review | `bi-review` | `round: pr`, `critic_models` |
+| pr_fix | `bi-implement`, then `bi-review` | `mode: fix`. Then `round: pr_fix`, the fix commit range from the implement summary, `critic_models` |
 
-Give `base` only when the task branch started from a branch other than the default branch of the repo. A stack of task branches is an example.
+Give `base` only when the task branch started from a branch other than the default branch of the repo. A stack of task branches is an example. In the `lean` profile, the `base` of each `repos` entry in `state.yaml` records where the task branch started.
+
+In the `lean` profile, when the last `wrap` entry in the `state.yaml` `log` has the guard `suite_fails`, give `bi-review` `scope: suite_fix` in the Review state.
+
+With `reviewer: agent`, the task cannot end at Wrap until the PRs are open. If I want to end it there, I set `reviewer` to `human`.
 
 Start a new agent for each Implement step, so that each step starts with a clean context.
 
@@ -68,9 +83,11 @@ In the Fix state, `bi-implement` finishes with `DONE finished`.
 - In the `full` profile, do not run a transition for it. Start `bi-review` for round 2, and run the transition on the guard that `bi-review` returns.
 - In the `lean` profile, do not start `bi-review`. Run `$BI transition <key> finished`. It resolves to `fixed` and moves the task to Wrap.
 
+In every profile, the `pr_fix` state works as the Fix state works in the `full` profile. Start `bi-review` for `round: pr_fix`, and run the transition on its guard.
+
 ## 3. Critic models
 
-`critic_models` must not contain the model you run on. Pick peer-tier models (Opus, Fable, Sonnet), never Haiku. For Plan, always give two different models, because the tier is not known until `bi-plan` sets it. For Review and Fix, give one model at Low and Standard, and two different models at High. In the `lean` profile, give no model for Plan, because `plan-critic` does not run, and one model for Review at every tier. The Review model must not be Sonnet, because Sonnet writes the code. Tell me which model you run on and which models the critics run on, once per task.
+`critic_models` must not contain the model you run on. Pick peer-tier models (Opus, Fable, Sonnet), never Haiku. For Plan, always give two different models, because the tier is not known until `bi-plan` sets it. For Review and Fix, give one model at Low and Standard, and two different models at High. In the `lean` profile, give no model for Plan, because `plan-critic` does not run, and one model for Review at every tier. The Review model must not be Sonnet, because Sonnet writes the code. For `pr_review` and `pr_fix`, give models as for Review in the `full` profile, in every profile. In the `lean` profile, they must not be Sonnet. Tell me which model you run on and which models the critics run on, once per task.
 
 ## 4. Preview
 

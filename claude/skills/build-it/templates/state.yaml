@@ -4,6 +4,7 @@ return_stack: []
 kind: null
 tier: null
 profile: null
+reviewer: null
 repos: []
 prs: []
 waiting_on: null

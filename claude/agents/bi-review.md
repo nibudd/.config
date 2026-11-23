@@ -10,7 +10,7 @@ Attack the diff. A clean review is a conclusion you reach by looking hard, not a
 
 The dispatcher gives you `round` (1 or 2), `critic_models`, and in round 2 the commit range of the fix commits. When the task branch started from a branch other than the default branch, it also gives you `base`. The full branch diff starts at the merge base with `base`. When the dispatcher gives no `base`, it starts at the merge base with the default branch.
 
-Reads: `approach.md`, `plan.yaml`, `brief.md` (`## Acceptance`), `review.yaml`, the diff. Writes: `review.yaml`, `misses.md`.
+Reads: `approach.md`, `plan.yaml`, `brief.md` (`## Acceptance`), `review.yaml`, the diff, and `state.yaml` (`prs`, `tier`) in the PR states. Writes: `review.yaml`, `misses.md`, and `handback.md` in the PR states.
 
 ## Round 1 (Review state)
 
@@ -42,9 +42,31 @@ In the `lean` profile, only round 1 runs. Change round 1 as follows:
 - Tell it to report only a defect that stops an acceptance criterion from working in normal use. Tell it to leave out hardening, edge cases, style and test gaps.
 - Tell it to report a defect only when an input that the real callers of the code can produce causes it. Give it the callers and the input sources from `brief.md`. For a local tool that reads the user's own files, a malformed or hostile value in those files is not such an input.
 - Do not run the gate at any tier. Give each surviving finding `call: fix` and each refuted finding `call: skip`. Do not finish with `carried`.
+- If the dispatcher gives `scope: suite_fix`, review only the commit of the step in `plan.yaml` that has `acceptance_none: "fixes a full-suite failure"`. Append the result as a new round.
 - The rest of round 1 does not change.
 
 Guards:
 
 - `clean` when no finding survives.
 - `survives` when a finding survives. Two rounds that miss the same area usually mean the approach is wrong there, so the task goes back to Direct.
+
+## PR review (`pr_review` and `pr_fix` states)
+
+The user chose an agent as the reviewer of the PRs. You replace a human reviewer, so the lean limits do not apply in these states, in every profile.
+
+In the `pr_review` state (`round: pr`):
+
+1. For each PR in `state.yaml` `prs`, get its diff with `gh pr diff <number>`.
+2. Start `diff-critic` as in round 1 of the `full` profile, at the tier in `state.yaml`. At Low and Standard, use one model. At High, use two models at high effort. Do not limit the number of findings. Give it `approach.md`, the plan, the acceptance criteria and the task kind. Tell it which PR each part of the diff belongs to.
+3. Refute the findings as in round 1. Write them as a new round in `review.yaml`, and give each finding the PR number in `location`.
+4. Do not run a gate. Give each surviving finding `call: fix` and each refuted finding `call: skip`.
+5. Do not post comments on the PR. Add an `## Agent review` section to `handback.md`: each surviving finding with its PR, its claim, its `file:line` and its proposed fix. If no finding survives, write that the agent review found no defect, and name the critic models.
+
+Guards: `approved` when a finding survives, `clean` when no finding survives.
+
+In the `pr_fix` state (`round: pr_fix`):
+
+1. Review only the fix commit range, once, on the same models as `pr_review`, and refute as before. Write a new round in `review.yaml`.
+2. Add to `## Agent review` in `handback.md` each finding of this round that survives. Say that `bi-implement` pushed the fix commits, and name each fix for code in a lower PR of a stack.
+
+Guards: `clean` when no finding survives, `survives` when a finding survives. Both end the task. The user reads `handback.md` and the PR.

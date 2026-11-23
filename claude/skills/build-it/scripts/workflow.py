@@ -4,6 +4,7 @@ import re
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 
 STATES = (
@@ -16,22 +17,33 @@ STATES = (
     "review",
     "fix",
     "wrap",
+    "pr_review",
+    "pr_fix",
     "done",
 )
 KINDS = ("feature", "bug", "recovery", "foundation")
 TIERS = ("low", "standard", "high")
 PROFILES = ("full", "lean")
+REVIEWERS = ("human", "agent")
 DECISION_STATUSES = ("agreed", "proposed", "delegated")
 QUESTION_STATUSES = ("open", "resolved", "accepted")
 CHECK_KINDS = ("command", "new_test", "planned", "none")
 BASELINES = ("pass", "fail", "new", "planned")
 STEPS_BEFORE_SUMMARY = {"full": 5, "lean": None}
 STEP_STATUSES = ("todo", "done")
-SETTABLE = {"kind": KINDS, "tier": TIERS, "profile": PROFILES, "waiting_on": None}
+SETTABLE = {"kind": KINDS, "tier": TIERS, "profile": PROFILES, "reviewer": REVIEWERS, "waiting_on": None}
 
 FINISHED = "finished"
 
 RETURN = "<return>"
+
+PR_REVIEW_TRANSITIONS: dict[tuple[str, str], tuple[str, str | None]] = {
+    ("wrap", "agent_review"): ("pr_review", None),
+    ("pr_review", "clean"): ("done", None),
+    ("pr_review", "approved"): ("pr_fix", None),
+    ("pr_fix", "clean"): ("done", None),
+    ("pr_fix", "survives"): ("done", None),
+}
 
 # (state, guard) -> (next state, state to push on the return stack on the way in)
 TRANSITIONS: dict[tuple[str, str], tuple[str, str | None]] = {
@@ -61,6 +73,7 @@ TRANSITIONS: dict[tuple[str, str], tuple[str, str | None]] = {
     ("wrap", "fix_carried"): ("fix", None),
     ("wrap", "suite_fails"): ("implement", None),
     ("wrap", "done"): ("done", None),
+    **PR_REVIEW_TRANSITIONS,
 }
 
 # The lean profile serves autonomous runs: no Orient or Direct, and one review round with no re-review of the fix.
@@ -83,6 +96,7 @@ LEAN_TRANSITIONS: dict[tuple[str, str], tuple[str, str | None]] = {
     ("wrap", "fix_carried"): ("fix", None),
     ("wrap", "suite_fails"): ("implement", None),
     ("wrap", "done"): ("done", None),
+    **PR_REVIEW_TRANSITIONS,
 }
 
 PROFILE_TRANSITIONS = {"full": TRANSITIONS, "lean": LEAN_TRANSITIONS}
@@ -123,6 +137,10 @@ def derive_key(ticket: str | None, repo: str, branch: str) -> str:
     if ticket:
         return ticket
     return f"{repo.lstrip('.')}_{branch.replace('/', '_')}"
+
+
+def worktree_path(repo: Path, branch: str) -> Path:
+    return repo.parent / f"{repo.name}-worktrees" / branch.replace("/", "_")
 
 
 def is_default_branch(branch: str, origin_head: str | None) -> bool:
@@ -382,7 +400,13 @@ class State(TaskFile):
 
     def problems(self, known: set[str], questions: dict[str, str]) -> list[str]:
         found = []
-        for name, allowed in (("state", (None, *STATES)), ("kind", (None, *KINDS)), ("tier", (None, *TIERS)), ("profile", (None, *PROFILES))):
+        for name, allowed in (
+            ("state", (None, *STATES)),
+            ("kind", (None, *KINDS)),
+            ("tier", (None, *TIERS)),
+            ("profile", (None, *PROFILES)),
+            ("reviewer", (None, *REVIEWERS)),
+        ):
             if self.data.get(name) not in allowed:
                 found.append(f"state.yaml: {name} is {self.data.get(name)!r}")
         current = self.data.get("state")
@@ -397,6 +421,16 @@ class State(TaskFile):
     def exit_problems(self, state: dict[str, Any], guard: str) -> list[str]:
         if (state.get("state"), guard) == ("design", "decided") and return_to(state):
             return [f"state.yaml: return_stack is not empty; use 'return' to go back to {return_to(state)}"]
+        if state.get("state") != "wrap":
+            return []
+        agent_reviews = state.get("reviewer") == "agent"
+        prs_open = bool(state.get("prs"))
+        if guard == "done" and agent_reviews:
+            return ["state.yaml: reviewer is agent; open the PRs and use 'agent_review', or set reviewer to human"]
+        if guard == "agent_review" and not agent_reviews:
+            return ["state.yaml: reviewer is not agent; use 'done'"]
+        if guard == "agent_review" and not prs_open:
+            return ["state.yaml: no PR is open, so an agent cannot review it; use 'done'"]
         return []
 
 

@@ -288,6 +288,8 @@ def test_review_duplicate_findings():
         ({"state": "orient", "profile": "lean"}, ["state.yaml: state 'orient' is not in the lean profile"]),
         ({"state": "direct", "profile": "lean"}, ["state.yaml: state 'direct' is not in the lean profile"]),
         ({"state": "plan", "profile": "quick"}, ["state.yaml: profile is 'quick'"]),
+        ({"state": "pr_review", "reviewer": "agent"}, []),
+        ({"state": "plan", "reviewer": "bot"}, ["state.yaml: reviewer is 'bot'"]),
     ],
 )
 def test_state_problems(state, expected):
@@ -359,6 +361,8 @@ def test_cli_baseline(tmp_path, repo):
         *[("kind", kind, None) for kind in workflow.KINDS],
         *[("tier", tier, None) for tier in workflow.TIERS],
         *[("profile", name, None) for name in workflow.PROFILES],
+        *[("reviewer", name, None) for name in workflow.REVIEWERS],
+        ("reviewer", "bot", "reviewer must be one of"),
         ("profile", "quick", "profile must be one of"),
         ("waiting_on", "Q01", None),
         ("waiting_on", None, None),
@@ -484,14 +488,119 @@ def test_is_default_branch(branch, origin_head, expected):
     assert workflow.is_default_branch(branch, origin_head) is expected
 
 
-def test_cli_rejects_the_default_branch_without_a_ticket(tmp_path):
+@pytest.mark.parametrize("ticket", [[], ["--ticket", "PROG-1"]])
+def test_cli_rejects_the_default_branch(tmp_path, ticket):
     path = tmp_path / "platform"
     subprocess.run(["git", "init", "-q", "-b", "main", str(path)], check=True)
     work = tmp_path / "work"
-    refused = bi(work, "init", "--repo", str(path))
+    refused = bi(work, "init", "--repo", str(path), *ticket)
     assert refused.returncode == 1 and "default branch" in refused.stderr
     assert not work.exists()
-    assert bi(work, "init", "--repo", str(path), "--ticket", "PROG-1").returncode == 0
+
+
+def commit_once(repo: Path) -> None:
+    subprocess.run(["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@e", "commit", "-qm", "c", "--allow-empty"], check=True)
+
+
+@pytest.mark.parametrize(
+    ("ticket", "expected_key"), [([], "platform_PROG-2_export"), (["--ticket", "PROG-2"], "PROG-2")]
+)
+def test_cli_init_works_in_a_new_worktree(tmp_path, ticket, expected_key):
+    path = tmp_path / "platform"
+    subprocess.run(["git", "init", "-q", "-b", "main", str(path)], check=True)
+    (path / ".claude").mkdir()
+    (path / ".claude" / "repo-profile.local.json").write_text('{"owned_paths": ["db/**"]}')
+    commit_once(path)
+    work = tmp_path / "work"
+    init = bi(work, "init", "--repo", str(path), "--worktree", "PROG-2/export", *ticket)
+    assert init.returncode == 0, init.stderr
+    key = json.loads(init.stdout)["key"]
+    assert key == expected_key
+    worktree = tmp_path / "platform-worktrees" / "PROG-2_export"
+    assert subprocess.run(["git", "-C", str(worktree), "branch", "--show-current"], capture_output=True, text=True).stdout.strip() == "PROG-2/export"
+    state = yaml.safe_load((work / key / "state.yaml").read_text())
+    assert state["repos"] == [{"path": str(worktree.resolve()), "branch": "PROG-2/export", "base": "main"}]
+    assert json.loads((worktree / ".claude" / "repo-profile.local.json").read_text()) == {"owned_paths": ["db/**"]}
+
+
+def test_cli_init_works_in_a_worktree_from_a_detached_head(tmp_path, repo):
+    commit_once(repo)
+    subprocess.run(["git", "-C", str(repo), "checkout", "-q", "--detach"], check=True)
+    init = bi(tmp_path / "work", "init", "--repo", str(repo), "--worktree", "tidy")
+    assert init.returncode == 0, init.stderr
+    state = yaml.safe_load((tmp_path / "work" / "platform_tidy" / "state.yaml").read_text())
+    assert state["repos"][0]["base"] is None
+
+
+@pytest.mark.parametrize("existing", ["worklog.md", "state.yaml"])
+def test_cli_init_refusals_leave_no_worktree(tmp_path, repo, existing):
+    commit_once(repo)
+    work = tmp_path / "work"
+    (work / "platform_tidy").mkdir(parents=True)
+    (work / "platform_tidy" / existing).write_text("state: plan\n")
+    assert bi(work, "init", "--repo", str(repo), "--worktree", "tidy").returncode == 1
+    assert not (tmp_path / "platform-worktrees").exists()
+    assert "tidy" not in subprocess.run(["git", "-C", str(repo), "branch"], capture_output=True, text=True).stdout
+
+
+def test_cli_init_refuses_a_worktree_on_the_default_branch(tmp_path, repo):
+    commit_once(repo)
+    refused = bi(tmp_path / "work", "init", "--repo", str(repo), "--worktree", "main")
+    assert refused.returncode == 1 and "default branch" in refused.stderr
+    assert not (tmp_path / "platform-worktrees").exists()
+
+
+def test_cli_init_sets_the_reviewer(tmp_path, repo):
+    work = tmp_path / "work"
+    key = json.loads(bi(work, "init", "--repo", str(repo), "--reviewer", "agent").stdout)["key"]
+    assert yaml.safe_load((work / key / "state.yaml").read_text())["reviewer"] == "agent"
+
+
+@pytest.mark.parametrize(
+    ("repo", "branch", "expected"),
+    [
+        ("/src/platform", "PROG-2/export", "/src/platform-worktrees/PROG-2_export"),
+        ("/src/.config", "tidy", "/src/.config-worktrees/tidy"),
+        ("/src/api", "a/b/c", "/src/api-worktrees/a_b_c"),
+    ],
+)
+def test_worktree_path(repo, branch, expected):
+    assert workflow.worktree_path(Path(repo), branch) == Path(expected)
+
+
+@pytest.mark.parametrize("profile", workflow.PROFILES)
+@pytest.mark.parametrize(
+    ("source", "guard", "expected"),
+    [
+        ("wrap", "agent_review", "pr_review"),
+        ("pr_review", "clean", "done"),
+        ("pr_review", "approved", "pr_fix"),
+        ("pr_fix", "clean", "done"),
+        ("pr_fix", "survives", "done"),
+    ],
+)
+def test_agent_pr_review_runs_in_every_profile(profile, source, guard, expected):
+    assert workflow.transition({"state": source, "profile": profile}, guard).state["state"] == expected
+
+
+@pytest.mark.parametrize(
+    ("reviewer", "prs", "guard", "expected"),
+    [
+        (None, [], "done", []),
+        ("human", [{"number": 1}], "done", []),
+        ("agent", [], "done", ["state.yaml: reviewer is agent; open the PRs and use 'agent_review', or set reviewer to human"]),
+        ("agent", [{"number": 1}], "done", ["state.yaml: reviewer is agent; open the PRs and use 'agent_review', or set reviewer to human"]),
+        ("agent", [{"number": 1}], "agent_review", []),
+        ("human", [{"number": 1}], "agent_review", ["state.yaml: reviewer is not agent; use 'done'"]),
+        (None, [{"number": 1}], "agent_review", ["state.yaml: reviewer is not agent; use 'done'"]),
+        ("agent", [], "agent_review", ["state.yaml: no PR is open, so an agent cannot review it; use 'done'"]),
+    ],
+)
+def test_wrap_exit_follows_the_reviewer(reviewer, prs, guard, expected):
+    state = {"state": "wrap", "reviewer": reviewer, "prs": prs}
+    assert workflow.exit_problems([State(state)], state, guard) == expected
+
+
 
 
 def test_cli_transition_without_a_task(tmp_path):
@@ -532,7 +641,7 @@ def test_named_guards_pass_through(guard):
     assert workflow.resolve_guard({"state": "design", "return_stack": ["implement"]}, guard, []) == guard
 
 
-@pytest.mark.parametrize("source", ["direct", "plan", "review", "fix", "wrap"])
+@pytest.mark.parametrize("source", ["direct", "plan", "review", "fix", "wrap", "pr_review", "pr_fix"])
 def test_finished_needs_a_named_guard_elsewhere(source):
     with pytest.raises(TransitionError, match="name the guard"):
         workflow.resolve_guard({"state": source}, workflow.FINISHED, [])
