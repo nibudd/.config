@@ -32,14 +32,14 @@ Tools:
 The `profile` field in `state.yaml` is `full` (or null) or `lean`. I change it with `$BI set <key> profile <name>`.
 
 - `full` runs every state. Use it when I take part in the task.
-- `lean` is for autonomous runs. It skips Orient and Direct. Plan writes `approach.md` and skips `plan-critic`. Review runs one round with one `diff-critic` and one `refuter` for all findings. The Fix state does not run a second review. Implement never pauses for the five-step summary, and it stops for a decision gate only on an owned path at the High tier. Plan and Review have no gate, and Wrap does not ask. Wrap opens draft PRs when no prose marker remains. After one full-suite failure, a second one stops the task with an `ASK`. Start `bi-implement` with `model: sonnet`.
+- `lean` is for autonomous runs. It skips Orient and Direct. Plan writes `approach.md` and skips `plan-critic`. Review runs one round with one `diff-critic` and one `refuter` for all findings. The Fix state does not run a second review. Implement never pauses for the five-step summary, and it stops for a decision gate only on an owned path at the High tier. Plan and Review have no gate, and Wrap does not ask. Wrap stops with an `ASK` while a prose marker remains, and then opens draft PRs. After one full-suite failure, a second one stops the task with an `ASK`. Start `bi-implement` with `model: sonnet`.
 
 ## Reviewer
 
 The `reviewer` field in `state.yaml` is `human` (or null) or `agent`. It is independent of the profile. I change it with `$BI set <key> reviewer <name>`.
 
 - `human`: the task ends after Wrap opens the PRs. I review them.
-- `agent`: after Wrap opens the PRs, the task goes to `pr_review` and, if a finding survives, to `pr_fix`. These states review the PRs at the full strength of the tier, fix the findings, push the fixes, and write the result to `handback.md`. They do not post on the PR. The PRs stay drafts, and I mark them ready.
+- `agent`: after Wrap opens the PRs, the task goes to `pr_review` and, if a finding survives, to `pr_fix`. These states review the PRs at the full strength of the tier and post the findings as a comment on each PR. They fix each finding on the branch of its PR, rebase the later PRs of a stack, and force-push with a lease. The PRs stay drafts, and I mark them ready.
 
 `bi.py` refuses the transitions that a profile does not have, so a lean task cannot go to Orient or Direct.
 
@@ -68,7 +68,7 @@ Repeat until the state is `done`:
 | fix | `bi-implement`, then `bi-review` | `mode: fix`. Then `round: 2`, the fix commit range from the implement summary, `critic_models`, `base` |
 | wrap | `bi-wrap` | — |
 | pr_review | `bi-review` | `round: pr`, `critic_models` |
-| pr_fix | `bi-implement`, then `bi-review` | `mode: fix`. Then `round: pr_fix`, the fix commit range from the implement summary, `critic_models` |
+| pr_fix | `bi-implement`, then `bi-review` | `mode: fix`. Then `round: pr_fix`, the fix commits with their branches from the implement summary, `critic_models` |
 
 Give `base` only when the task branch started from a branch other than the default branch of the repo. A stack of task branches is an example. In the `lean` profile, the `base` of each `repos` entry in `state.yaml` records where the task branch started.
 

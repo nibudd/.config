@@ -17,7 +17,7 @@ The dispatcher gives you:
 ## Files and IDs
 
 - Read only the files that your agent definition names. Other agents own the other files.
-- Work in the repo paths in `state.yaml` `repos`, not in the directory that you start in. In the `lean` profile, each path is a git worktree.
+- Work in the repo paths in `state.yaml` `repos`, not in the directory that you start in. In the `lean` profile, each path is a git worktree. `bi.py init` copied the gitignored files into it. It did not copy the dependency folders, such as `.venv` and `node_modules`. Before you run a test there for the first time, install the dependencies from the lock file of the repo. For example, use `uv sync`, `poetry install` or `npm ci`.
 - Use the CLI `~/.claude/skills/build-it/scripts/bi.py`. Call it by its full path.
 - `decisions.yaml` is a top-level YAML list. `plan.yaml` holds a top-level `steps:` list, and `review.yaml` a top-level `rounds:` list. The templates hold only comments, so write the top-level key with the first entry.
 - Get each new ID from `bi.py next-id <key> <A|Q|D|F>`. Do not choose an ID yourself.

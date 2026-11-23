@@ -96,7 +96,7 @@ def cmd_init(args: argparse.Namespace) -> int:
         if added.returncode != 0:
             print(f"git worktree add failed:\n{added.stderr}", file=sys.stderr)
             return 1
-        copy_repo_profile(repo, worktree)
+        copy_ignored_files(repo, worktree)
         here = {"path": str(worktree), "branch": args.worktree, "base": branch or None}
     else:
         here = {"path": str(repo), "branch": branch}
@@ -113,11 +113,15 @@ def cmd_init(args: argparse.Namespace) -> int:
     return 0
 
 
-def copy_repo_profile(repo: Path, worktree: Path) -> None:
-    profile = Path(".claude") / "repo-profile.local.json"
-    if (repo / profile).exists():
-        (worktree / profile).parent.mkdir(exist_ok=True)
-        shutil.copyfile(repo / profile, worktree / profile)
+def copy_ignored_files(repo: Path, worktree: Path) -> None:
+    ignored = git(repo, "ls-files", "--others", "--ignored", "--exclude-standard", "--directory").splitlines()
+    for relative in workflow.worktree_copies(ignored):
+        source, target = repo / relative, worktree / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        if source.is_dir():
+            shutil.copytree(source, target, symlinks=True, dirs_exist_ok=True)
+        else:
+            shutil.copy2(source, target, follow_symlinks=False)
 
 
 def cmd_next_id(args: argparse.Namespace) -> int:

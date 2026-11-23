@@ -33,6 +33,11 @@ Guards:
 
 This round runs once. Do not loop.
 
+Guards:
+
+- `clean` when no finding survives.
+- `survives` when a finding survives. Two rounds that miss the same area usually mean the approach is wrong there, so the task goes back to Direct.
+
 ## Lean profile
 
 In the `lean` profile, only round 1 runs. Change round 1 as follows:
@@ -45,11 +50,6 @@ In the `lean` profile, only round 1 runs. Change round 1 as follows:
 - If the dispatcher gives `scope: suite_fix`, review only the commit of the step in `plan.yaml` that has `acceptance_none: "fixes a full-suite failure"`. Append the result as a new round.
 - The rest of round 1 does not change.
 
-Guards:
-
-- `clean` when no finding survives.
-- `survives` when a finding survives. Two rounds that miss the same area usually mean the approach is wrong there, so the task goes back to Direct.
-
 ## PR review (`pr_review` and `pr_fix` states)
 
 The user chose an agent as the reviewer of the PRs. You replace a human reviewer, so the lean limits do not apply in these states, in every profile.
@@ -60,13 +60,15 @@ In the `pr_review` state (`round: pr`):
 2. Start `diff-critic` as in round 1 of the `full` profile, at the tier in `state.yaml`. At Low and Standard, use one model. At High, use two models at high effort. Do not limit the number of findings. Give it `approach.md`, the plan, the acceptance criteria and the task kind. Tell it which PR each part of the diff belongs to.
 3. Refute the findings as in round 1. Write them as a new round in `review.yaml`, and give each finding the PR number in `location`.
 4. Do not run a gate. Give each surviving finding `call: fix` and each refuted finding `call: skip`.
-5. Do not post comments on the PR. Add an `## Agent review` section to `handback.md`: each surviving finding with its PR, its claim, its `file:line` and its proposed fix. If no finding survives, write that the agent review found no defect, and name the critic models.
+5. Post one comment on each PR with `gh pr comment <number> --body-file <file>`. Write the file in the scratchpad first. Under the heading `Agent review`, list each surviving finding of that PR, numbered: its claim, its `file:line` and its proposed fix. Then list each refuted finding in one line: the claim and why the refuter killed it. Name the critic models. If no finding survives for that PR, say that the agent review found no defect.
+6. Add an `## Agent review` section to `handback.md` with the URL of each comment.
 
 Guards: `approved` when a finding survives, `clean` when no finding survives.
 
 In the `pr_fix` state (`round: pr_fix`):
 
-1. Review only the fix commit range, once, on the same models as `pr_review`, and refute as before. Write a new round in `review.yaml`.
-2. Add to `## Agent review` in `handback.md` each finding of this round that survives. Say that `bi-implement` pushed the fix commits, and name each fix for code in a lower PR of a stack.
+1. Review only the fix commits that the dispatcher gives you, once, on the same models as `pr_review`, and refute as before. Write a new round in `review.yaml`.
+2. Post one comment on each PR that got fix commits, in the same way as step 5 of `pr_review`. Under the heading `Agent review: fixes`, list the fix commits on that PR and each finding of this round that survives.
+3. Add the URL of each comment to `## Agent review` in `handback.md`.
 
-Guards: `clean` when no finding survives, `survives` when a finding survives. Both end the task. The user reads `handback.md` and the PR.
+Guards: `clean` when no finding survives, `survives` when a finding survives. Both end the task. The user reads the PR comments.

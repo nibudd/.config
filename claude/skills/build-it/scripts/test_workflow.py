@@ -508,8 +508,15 @@ def commit_once(repo: Path) -> None:
 def test_cli_init_works_in_a_new_worktree(tmp_path, ticket, expected_key):
     path = tmp_path / "platform"
     subprocess.run(["git", "init", "-q", "-b", "main", str(path)], check=True)
+    (path / ".gitignore").write_text(".env\n.claude/\nconfig/local/\n.venv/\nnode_modules/\n")
+    (path / ".env").write_text("TOKEN=x\n")
     (path / ".claude").mkdir()
     (path / ".claude" / "repo-profile.local.json").write_text('{"owned_paths": ["db/**"]}')
+    (path / "config" / "local").mkdir(parents=True)
+    (path / "config" / "local" / "dev.toml").write_text("debug = true\n")
+    (path / ".venv" / "bin").mkdir(parents=True)
+    (path / "node_modules" / "left-pad").mkdir(parents=True)
+    subprocess.run(["git", "-C", str(path), "add", ".gitignore"], check=True)
     commit_once(path)
     work = tmp_path / "work"
     init = bi(work, "init", "--repo", str(path), "--worktree", "PROG-2/export", *ticket)
@@ -521,6 +528,24 @@ def test_cli_init_works_in_a_new_worktree(tmp_path, ticket, expected_key):
     state = yaml.safe_load((work / key / "state.yaml").read_text())
     assert state["repos"] == [{"path": str(worktree.resolve()), "branch": "PROG-2/export", "base": "main"}]
     assert json.loads((worktree / ".claude" / "repo-profile.local.json").read_text()) == {"owned_paths": ["db/**"]}
+    assert (worktree / ".env").read_text() == "TOKEN=x\n"
+    assert (worktree / "config" / "local" / "dev.toml").exists()
+    assert not (worktree / ".venv").exists() and not (worktree / "node_modules").exists()
+
+
+@pytest.mark.parametrize(
+    ("ignored", "expected"),
+    [
+        ([".env", ".claude/"], [".env", ".claude"]),
+        (["config/local/"], ["config/local"]),
+        (["node_modules/", ".venv/", "venv/", "web/node_modules/"], []),
+        (["src/pkg/__pycache__/", ".pytest_cache/", "dist/", "src/app.egg-info/"], []),
+        (["infra/.terraform/", "infra/terraform.tfvars"], ["infra/terraform.tfvars"]),
+        ([""], []),
+    ],
+)
+def test_worktree_copies_skip_what_tools_rebuild(ignored, expected):
+    assert workflow.worktree_copies(ignored) == expected
 
 
 def test_cli_init_works_in_a_worktree_from_a_detached_head(tmp_path, repo):

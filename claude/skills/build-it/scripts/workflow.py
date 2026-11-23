@@ -124,6 +124,27 @@ DEFAULT_OWNED_PATHS = (
     "**/*permission*",
 )
 
+REBUILT_IN_WORKTREE = frozenset(
+    {
+        "node_modules",
+        ".venv",
+        "venv",
+        "__pycache__",
+        ".pytest_cache",
+        ".mypy_cache",
+        ".ruff_cache",
+        ".tox",
+        ".nox",
+        ".terraform",
+        ".next",
+        ".nuxt",
+        "dist",
+        "build",
+        "htmlcov",
+        ".DS_Store",
+    }
+)
+
 ACCEPTANCE_LINE = re.compile(r"^- (A\d{2,}): \S")
 QUESTION_LINE = re.compile(r"^- (Q\d{2,}) \[(\w+)\]: \S")
 ID = re.compile(r"^([A-Z])(\d{2,})$")
@@ -141,6 +162,14 @@ def derive_key(ticket: str | None, repo: str, branch: str) -> str:
 
 def worktree_path(repo: Path, branch: str) -> Path:
     return repo.parent / f"{repo.name}-worktrees" / branch.replace("/", "_")
+
+
+def worktree_copies(ignored: Iterable[str]) -> list[str]:
+    def rebuilt(path: str) -> bool:
+        parts = Path(path).parts
+        return any(p in REBUILT_IN_WORKTREE or p.endswith(".egg-info") for p in parts)
+
+    return [p.rstrip("/") for p in ignored if p and not rebuilt(p)]
 
 
 def is_default_branch(branch: str, origin_head: str | None) -> bool:
