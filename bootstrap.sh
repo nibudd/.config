@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-CONFIG_DIR="$HOME/.config"
+# The repo lives at ~/.config on macOS and at ~/dotconfig on Linux, where
+# ~/.config already holds system files. Use wherever this script sits.
+CONFIG_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+XDG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}"
 ZSH_CUSTOM="${ZSH_CUSTOM:-$HOME/.oh-my-zsh/custom}"
 
 link() {
@@ -18,6 +21,12 @@ link() {
 }
 
 echo "Creating symlinks..."
+# nvim and git read from ~/.config. When the repo is ~/.config they are
+# already in place; otherwise link them in.
+if [ "$CONFIG_DIR" != "$XDG_DIR" ]; then
+  link "$CONFIG_DIR/nvim"       "$XDG_DIR/nvim"
+  link "$CONFIG_DIR/git/ignore" "$XDG_DIR/git/ignore"
+fi
 link "$CONFIG_DIR/.tmux.conf"       "$HOME/.tmux.conf"
 link "$CONFIG_DIR/omz/aliases.zsh"  "$ZSH_CUSTOM/aliases.zsh"
 link "$CONFIG_DIR/zsh/zshrc"        "$HOME/.zshrc"

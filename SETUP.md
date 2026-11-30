@@ -1,10 +1,12 @@
 # Setup
 
-The OS blocks assume a fresh machine: they delete the template `~/.zshrc` that the oh-my-zsh installer writes, so that `bootstrap.sh` can link the tracked one. Run the block for your OS, then the post-install block, then the manual steps. Each block is plain bash. Machine-specific shell lines (gcloud, docker, go, op) go in `~/.zshrc.local`, which `~/.zshrc` sources when it exists.
+The OS blocks assume a fresh machine: they delete the template `~/.zshrc` that the oh-my-zsh installer writes, and move aside any `~/.claude/settings.json` that Claude Code already wrote, so that `bootstrap.sh` can link the tracked ones. `bootstrap.sh` skips, with a warning, any target that exists and is not a symlink. Run the block for your OS, then the post-install block, then the manual steps. Each block is plain bash. Machine-specific shell lines (gcloud, docker, go, op) go in `~/.zshrc.local`, which `~/.zshrc` sources when it exists.
 
-## Ubuntu 24.04 (x86_64)
+## Ubuntu 24.04 / 26.04 (x86_64)
 
-Run as a normal user with sudo. The block installs the tools with apt, GitHub release binaries and vendor install scripts, then clones this repo and runs `bootstrap.sh`. Ubuntu apt ships nvim 0.9.5, so nvim comes from the GitHub release.
+Run as a normal user with sudo. On Ubuntu, `~/.config` already holds system files, so the repo goes in `~/dotconfig` and `bootstrap.sh` links `nvim` and `git/ignore` into `~/.config`. The block installs the tools with apt, GitHub release binaries and vendor install scripts, then clones this repo and runs `bootstrap.sh`. Ubuntu apt's nvim is too old (0.9.5 on 24.04), so nvim comes from the GitHub release.
+
+`apt-get update` fails, and the block stops, if any apt source is broken. Run `sudo apt-get update` first and remove any source file under `/etc/apt/sources.list.d/` that errors, such as a stale `docker.list` left over from an earlier Docker install.
 
 ```bash
 set -eo pipefail
@@ -17,7 +19,7 @@ sudo apt-get install -y git gh curl unzip zsh tmux build-essential make ripgrep 
   libncurses-dev libffi-dev liblzma-dev tk-dev
 ln -sf "$(command -v fdfind)" ~/.local/bin/fd
 
-[ -e ~/.config/.git ] || git clone https://github.com/nibudd/.config.git ~/.config
+[ -e ~/dotconfig/.git ] || git clone https://github.com/nibudd/.config.git ~/dotconfig
 
 curl -fsSL https://github.com/neovim/neovim/releases/latest/download/nvim-linux-x86_64.tar.gz -o /tmp/nvim.tar.gz
 sudo rm -rf /opt/nvim-linux-x86_64
@@ -41,7 +43,8 @@ curl -LsSf https://astral.sh/uv/install.sh | sh
 curl -fsSL https://claude.ai/install.sh | bash
 
 [ -L ~/.zshrc ] || rm -f ~/.zshrc
-~/.config/bootstrap.sh
+[ ! -e ~/.claude/settings.json ] || [ -L ~/.claude/settings.json ] || mv ~/.claude/settings.json ~/.claude/settings.json.pre-dotconfig
+~/dotconfig/bootstrap.sh
 
 sudo chsh -s "$(command -v zsh)" "$USER"
 
@@ -82,6 +85,7 @@ curl -fsSL https://raw.githubusercontent.com/nvm-sh/nvm/master/install.sh | PROF
 curl -fsSL https://claude.ai/install.sh | bash
 
 [ -L ~/.zshrc ] || rm -f ~/.zshrc
+[ ! -e ~/.claude/settings.json ] || [ -L ~/.claude/settings.json ] || mv ~/.claude/settings.json ~/.claude/settings.json.pre-dotconfig
 ~/.config/bootstrap.sh
 
 export PATH="$HOME/.local/bin:$PATH"
@@ -121,7 +125,7 @@ These need a person or a browser, so no block runs them.
 
 1. Set the git identity: `git config --global user.name "<name>"` and `git config --global user.email "<email>"`.
 2. Create a GitHub SSH key with `ssh-keygen -t ed25519`, add the public key at github.com/settings/keys, then run `gh auth login`.
-3. Switch the repo remote to SSH: `git -C ~/.config remote set-url origin git@github.com:nibudd/.config.git`. Re-run `~/.config/bootstrap.sh` so it can clone `~/.claude-work`.
+3. Switch the repo remote to SSH: `git -C <repo> remote set-url origin git@github.com:nibudd/.config.git`. Re-run `<repo>/bootstrap.sh` so it can clone `~/.claude-work`. `<repo>` is `~/.config` on macOS and `~/dotconfig` on Ubuntu.
 4. macOS only: turn on brew autoupdate with `brew tap domt4/autoupdate && brew autoupdate start`.
 5. macOS only: turn off natural scrolling for the mouse in System Settings, Mouse, Natural scrolling.
 6. Put machine-specific lines (gcloud, docker, go, op) in `~/.zshrc.local`.
