@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import re
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Iterable
@@ -492,6 +493,10 @@ def validate(files: Iterable[TaskFile]) -> list[str]:
     known = set().union(*(f.defined_ids() for f in files))
     questions = {q: s for f in files for q, s in f.questions().items()}
     return [p for f in files for p in f.problems(known, questions)]
+
+
+def embedded_json(data: Any) -> str:
+    return json.dumps(data, ensure_ascii=False, default=str).replace("<", "\\u003c")
 
 
 def exit_problems(files: Iterable[TaskFile], state: dict[str, Any], guard: str) -> list[str]:

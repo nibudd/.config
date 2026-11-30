@@ -23,6 +23,7 @@ HERE = Path(__file__).resolve().parent
 TEMPLATES = HERE.parent / "templates"
 DECK_TEMPLATE = HERE.parent / "deck" / "deck.html"
 TITLE_SLOT = "{{TITLE}}"
+DATA_SLOT = "{{DATA}}"
 HOOKS = HERE.parents[2] / "hooks"
 
 
@@ -233,7 +234,7 @@ def cmd_deck(args: argparse.Namespace) -> int:
     out.mkdir(exist_ok=True)
     page = out / "index.html"
     data = out / "deck.json"
-    page.write_text(DECK_TEMPLATE.read_text().replace(TITLE_SLOT, html.escape(str(deck["title"]))))
+    page.write_text(DECK_TEMPLATE.read_text().replace(TITLE_SLOT, html.escape(str(deck["title"]))).replace(DATA_SLOT, workflow.embedded_json(deck)))
     data.write_text(json.dumps(deck, indent=1, ensure_ascii=False, default=str))
     print(json.dumps({"page": str(page), "data": str(data)}))
     return 0

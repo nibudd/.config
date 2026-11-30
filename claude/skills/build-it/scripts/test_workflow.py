@@ -838,6 +838,17 @@ def test_cli_deck(tmp_path, repo):
     assert [s["kind"] for s in deck["slides"]] == ["problem", "status", "decisions", "notes"]
     page = Path(paths["page"]).read_text()
     assert "<title>A &lt;b&gt; deck</title>" in page and "{{TITLE}}" not in page
+    embedded = re.search(r'<script type="application/json" id="deck-data">(.*?)</script>', page, re.S).group(1)
+    assert json.loads(embedded) == deck
+
+
+@pytest.mark.parametrize(
+    "data",
+    [{"title": "</script><script>alert(1)</script>"}, {"rows": ["a < b", "<!--"]}],
+)
+def test_embedded_json_cannot_close_its_script_tag(data):
+    text = workflow.embedded_json(data)
+    assert "<" not in text and json.loads(text) == data
 
 
 def test_cli_deck_rejects_bad_content(tmp_path, repo):
