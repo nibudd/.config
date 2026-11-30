@@ -41,7 +41,8 @@ The dispatcher gives you:
 - `bi.py transition` refuses `finished` from Design while a decision is `proposed`, and from Requirements while a question is `open` and nothing waits on the return stack.
 - Record what was rejected and why, in `rejected`.
 - In the `lean` profile, the user wants a working prototype soon and will change it in later iterations. Choose the simplest design that meets the acceptance criteria. Do not harden the code against inputs outside normal use. Write a test for the main path of each acceptance criterion. Write an edge-case test only when a criterion names the edge case.
-- In the `lean` profile, the user delegated the decisions. Give each new decision the status `delegated`. Record a decision only when a reviewer can choose differently. Do not record a choice that the brief, the code or a convention forces. Keep each entry to its choice, one reason, and its `rejected` options.
+- When you record a decision on your own, with the status `proposed` or `delegated`, record it only when a reviewer can choose differently. Do not record a choice that the brief, the code or a convention forces. Keep each entry to its choice, one reason, and its `rejected` options. This rule applies in every profile. Always record a decision that the user made or accepted.
+- In the `lean` profile, the user delegated the decisions. Give each new decision the status `delegated`.
 
 ## Waiting
 
