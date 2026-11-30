@@ -52,4 +52,10 @@ Nothing else. No preamble, no summary, no recommendations section.
 
 ## Gotchas
 
-None recorded yet. `/workflow-review` adds an entry when a defect class gets past review more than once.
+- **A test that does not run the path that it claims to cover.** Look for these signs:
+  - A fixture or a harness creates the state that the code under test must create.
+  - A fake replaces the method that the change modified.
+  - A new guard sits above code, and the existing tests do not assert which branch ran.
+  - A test asserts a module constant, not the value at the call site.
+
+  Example: `nibflow/test_nibflow.py:225`. A new early check made these rows exit before the branch that they cover.
