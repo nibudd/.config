@@ -56,6 +56,8 @@ def test_non_pr_commands_pass(repo_with_marker, command):
         "gh pr create --draft --title t --body-file body.md",
         "gh pr ready 12",
         "cd . && gh pr create --draft",
+        "cd '.' && gh pr create --draft",
+        "cd . && cat > body.md <<'EOF'\nthe model's partition\nEOF\ngh pr create --draft --body-file body.md",
     ],
 )
 def test_pr_commands_block_on_marker(repo_with_marker, command):

@@ -2,7 +2,6 @@
 import json
 import os
 import re
-import shlex
 import subprocess
 import sys
 
@@ -10,6 +9,7 @@ MARKER = "TODO: Update Prose"
 TICKET_KEY = re.compile(r"\b(?:PROG|CO|CW|NF)-\d+\b")
 PR_COMMAND = re.compile(r"\bgh\s+pr\s+(?:create|ready)\b")
 HUNK = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)")
+LEADING_CD = re.compile(r"""^\s*cd\s+(["']?)([^"'\s]+(?:\s[^"'\s]+)*?)\1\s*(?:&&|;)""")
 
 
 def git(repo, *args):
@@ -19,9 +19,8 @@ def git(repo, *args):
 
 
 def repo_dir(cwd, command):
-    tokens = shlex.split(command)
-    if len(tokens) > 2 and tokens[0] == "cd" and tokens[2] in ("&&", ";"):
-        return os.path.join(cwd, os.path.expanduser(tokens[1]))
+    if match := LEADING_CD.match(command):
+        return os.path.join(cwd, os.path.expanduser(match.group(2)))
     return cwd
 
 
