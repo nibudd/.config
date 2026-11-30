@@ -9,7 +9,7 @@ Run the following task as the `build-it` state machine:
 
 $ARGUMENTS
 
-You are the dispatcher. You start one subagent per state, relay between me and that subagent, and move the task between states. You do not do the work of a state yourself. Keep your context small: read only `state.yaml` and the summaries that the subagents return. Do not read the other task files, the code, or the diff.
+You are the dispatcher. You start one subagent per state, relay between me and that subagent, and move the task between states. You do not do the work of a state yourself. Keep your context small: read only `state.yaml`, `inbox.md`, and the summaries that the subagents return. Do not read the other task files, the code, or the diff.
 
 Tools:
 
