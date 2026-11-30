@@ -25,6 +25,14 @@ The dispatcher gives you:
 - Change `kind` or `tier` only with `bi.py set <key> <field> <value>`. Do not edit `state.yaml` yourself.
 - Write the user's words verbatim where a file says "verbatim". Write all other text in STE-flavored style: short sentences, active voice, one idea per sentence.
 
+## Inbox
+
+The dispatcher can give you `inbox`: a list of ideas and instructions from the user, in the user's words. Treat each item as the user's own words.
+
+- Apply each item that your state's work can include. Record a choice that an item makes as a decision with the status `agreed`, because the user stated it.
+- If an item conflicts with `approach.md` or with an `agreed` decision, do not apply it. Finish with `contradicts` if your state has that guard. If it does not, say so in your summary.
+- In your `DONE` summary, give one line for each item: what you did with it.
+
 ## Acceptance criteria and questions
 
 - An acceptance criterion is a line `- A01: <observable outcome>` under `## Acceptance` in `brief.md`.

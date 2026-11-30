@@ -1,7 +1,7 @@
 ---
 name: build-it
 description: Drive a task end to end as a state machine — requirements, orient, design, direct, plan, implement, review, fix, wrap — with one subagent per state and task files in ~/.claude-work/<key>/. For work where I learn the code first, set the approach, and then review.
-allowed-tools: Read Bash Agent SendMessage
+allowed-tools: Read Bash Agent SendMessage Artifact ArtifactData ToolSearch PushNotification
 disable-model-invocation: true
 ---
 
@@ -43,17 +43,25 @@ The `reviewer` field in `state.yaml` is `human` (or null) or `agent`. It is inde
 
 `bi.py` refuses the transitions that a profile does not have, so a lean task cannot go to Orient or Direct.
 
+## Involvement options
+
+These options are independent of the profile. I change them with `$BI set <key> <field> <value>`.
+
+- `deck`: `on` (or null) or `off`. When it is on, the task has a deck. The deck is a published page. It shows the problem, a map of the code, a walkthrough, the status, the ranked decisions, and my notes. See *Deck* below.
+- `notify`: `stops` (or null), `transitions` or `off`. It sets when you send me a push notification. See *Notifications* below.
+- The inbox and the explainer are always on. See *While an agent runs* below.
+
 ## 2. The loop
 
 Repeat until the state is `done`:
 
 1. Read `state.yaml`. If `waiting_on` is set, tell me which question the task waits on, and stop. When the answer arrives, I clear it with `$BI set <key> waiting_on null` and resume with `/build-it <key>`.
-2. Start the agent for the state (table below) with the Agent tool. Give it `key`, `state`, `return_to` (the last entry of `return_stack`, or null), `kind`, `tier`, `profile`, and the extra values in the table. Give it my task text only in the Requirements state.
+2. Start the agent for the state (table below) with the Agent tool. Give it `key`, `state`, `return_to` (the last entry of `return_stack`, or null), `kind`, `tier`, `profile`, and the extra values in the table. Give it my task text only in the Requirements state. Before you start a `bi-plan` agent or a `bi-implement` agent in step mode, read the inbox (see *Inbox*), and give the agent the open items as `inbox`.
 3. Read the agent's final output.
    - If it starts with `ASK`, show me the text after the `ASK` line verbatim, with nothing added, and end your turn. When I reply, send the same agent a `SendMessage` whose first line is `USER REPLY` and whose remaining lines are my reply verbatim. Then repeat step 3 with its next output.
    - Use the `USER REPLY` line only for my words. When you send an agent your own text, such as a transition error or an instruction, do not start it with `USER REPLY`. If I give an instruction for an agent outside an `ASK`, send my words under `USER REPLY` and put your own text in a separate message.
    - If it starts with `WAIT Q<n>`, run `$BI set <key> waiting_on Q<n>`. If that fails, send the error to the same agent with `SendMessage` and repeat step 3. If it succeeds, tell me which question the task waits on and who must answer it, and stop.
-   - If it starts with `DONE <guard>`, run `$BI transition <key> <guard>`. For `finished`, the output names the guard it resolved to. Post one line: the old state, that guard, the new state, and the agent's summary in one sentence.
+   - If it starts with `DONE <guard>`, run `$BI transition <key> <guard>`. For `finished`, the output names the guard it resolved to. Post one line: the old state, that guard, the new state, and the agent's summary in one sentence. If the agent had `inbox` items, mark each one as done with the agent's report on it. Then update the deck (see *Deck*).
 4. If `transition` fails, send its error to the same agent with `SendMessage` once, and ask it to fix the files or choose another guard. If it fails again, show me the error and stop. Do not edit task files yourself.
 5. If `transition` returns `"summarize": true`, five steps passed with no gate. The `lean` profile never returns it. Post a summary of those five steps from the agents' summaries, and wait for me. Then run `$BI transition <key> summarized` and continue.
 
@@ -85,6 +93,53 @@ In the Fix state, `bi-implement` finishes with `DONE finished`.
 - In the `lean` profile, do not start `bi-review`. Run `$BI transition <key> finished`. It resolves to `fixed` and moves the task to Wrap.
 
 In every profile, the `pr_fix` state works as the Fix state works in the `full` profile. Start `bi-review` for `round: pr_fix`, and run the transition on its guard.
+
+## Deck
+
+When `deck` is off, skip this section.
+
+After each successful transition, and after each `bi-deck` agent:
+
+1. Run `$BI deck <key>`. It prints the path of the deck page.
+2. Publish the page with the Artifact tool.
+   - If `deck_url` in `state.yaml` is null, publish the page with `icon: "map"` and `capabilities: {"db": {}}`. Then run `$BI set <key> deck_url <url>`, and tell me the URL in one line.
+   - If this session published the deck before, publish the same file path again.
+   - Otherwise, read the deck once with `action: "read"` and `url: <deck_url>`. Then publish the page with `url: <deck_url>`.
+3. If the publish fails, tell me in one line and continue the task. The deck never stops the task.
+
+Start `bi-deck` with `key` and a `mode` at these points. Run it in the background, and continue the loop while it runs.
+
+- `mode: problem` after the first transition out of Requirements.
+- `mode: map` after each transition out of Plan with the guard `approved`.
+- `mode: recap` after `bi-wrap` finishes with `done` or `agent_review`.
+
+`bi-deck` ends with `DONE deck`. Do not run a transition for it.
+
+## Inbox
+
+The inbox holds my ideas for the task. It has two sources: the `notes` collection of the deck, and messages that I send you while an agent runs.
+
+- Keep the inbox in `~/.claude-work/<key>/inbox.md`. Write one line for each item: `- [open] <my words, verbatim> (<source>, <time>)`. When an agent reports on an item, change `[open]` to `[done]` and add ` → <the report, in one sentence>`.
+- To read the inbox, first list the deck's `notes` collection with ArtifactData. Add each note that has no `handled` field to `inbox.md` as an open item. Then update the note with `handled: true` and pass its `version` as `if_version`. When an agent reports on the item, update the note with `response: <the report>`.
+- Give an agent the open items verbatim. Do not shorten or reword them.
+
+## While an agent runs
+
+Agents run in the background, so I can send you a message while one works. Do not stop the agent. Decide what kind of message it is:
+
+1. A question about the task, the code, or a decision. Start the `explainer` agent. Give it my question verbatim and the paths of the task directory and of each repo in `repos`. Show me its answer with no changes.
+2. An idea or an instruction for the task. Add it to the inbox as an open item, and tell me in one line that the next Plan or Implement step reads it.
+3. An answer to an `ASK`. Send it to the agent that asked, as in step 3 of the loop.
+
+If you cannot tell which kind it is, ask me in one line.
+
+## Notifications
+
+Load the PushNotification tool with ToolSearch the first time you need it. Each notification is one sentence that names the task key.
+
+- `stops`: notify me when the task stops for an `ASK` or a `WAIT`, and when it reaches `done`.
+- `transitions`: notify me at each `stops` event, and after each transition.
+- `off`: send no notification.
 
 ## 3. Critic models
 
