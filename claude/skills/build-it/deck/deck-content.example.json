@@ -1,0 +1,92 @@
+{
+ "title": "How PSE gets a weather station for every service point, every day",
+ "eyebrow": "PROG-1610 · build-it task deck",
+ "summary": "PSE geocode and locate run daily from Dagster+ after the weather transform, and the two manual workflows go away.",
+ "links": [
+  {"label": "tenant-pse #159", "url": "https://github.com/recurve-inc/tenant-pse/pull/159", "chip": "open, in review", "chip_kind": "warn"}
+ ],
+ "slides": [
+  {
+   "kind": "problem",
+   "heading": "The input to the PSE time series was refreshed by hand",
+   "cards": [
+    {"title": "What PSE needs", "body": "Each service point needs a nearby weather station per location and month, in `location_year_month_best_weather_station`."},
+    {"title": "What was wrong", "body": "Two GitHub workflows built that table, and a person dispatched each one."},
+    {"title": "What solved means", "body": "The PSE chain runs by itself in Dagster+ every day, and failures show in Dagster+."}
+   ]
+  },
+  {
+   "kind": "map",
+   "heading": "Four Dagster assets in two code locations",
+   "encoding": "Fill is the owner of the box. Line style says whether Dagster knows about the link.",
+   "width": 960,
+   "height": 300,
+   "owners": [
+    {"id": "tenant-pse", "label": "asset in the tenant-pse code location"},
+    {"id": "weather-pipeline", "label": "asset in the weather-pipeline code location"},
+    {"id": "bigquery", "label": "BigQuery table that no asset owns", "external": true}
+   ],
+   "edge_legend": {"dep": "Dagster dependency, which can start the next asset", "data": "data read or write that Dagster does not see"},
+   "lanes": [
+    {"label": "tenant-pse code location", "y": 10, "height": 130},
+    {"label": "weather-pipeline code location", "y": 150, "height": 140}
+   ],
+   "nodes": [
+    {
+     "id": "geocode", "label": "geocode", "sub": "eager", "owner": "tenant-pse", "x": 160, "y": 50,
+     "title": "pse/geocode",
+     "rows": [["starts", "eager(): when input_addresses has a new materialization"], ["runs", "Cloud Run job `weather-pipeline-geocode`"]],
+     "why": "The job is the one the old workflow ran.",
+     "links": [["weather.py:27–35", "https://github.com/recurve-inc/tenant-pse/blob/b25f100d911c9ac0ba61921c30ac1fafe9e2a126/orchestration/src/tenant_pse_orchestration/defs/weather.py#L27-L35"]]
+    },
+    {
+     "id": "weather_locate", "label": "weather_locate", "sub": "eager, two parents", "owner": "tenant-pse", "x": 560, "y": 50,
+     "title": "pse/weather_locate",
+     "rows": [["starts", "eager() on geocode and weather_transform"], ["writes", "`location_year_month_best_weather_station`"]],
+     "why": "Either parent updating starts a run.",
+     "links": [["weather.py:49–57", "https://github.com/recurve-inc/tenant-pse/blob/b25f100d911c9ac0ba61921c30ac1fafe9e2a126/orchestration/src/tenant_pse_orchestration/defs/weather.py#L49-L57"]]
+    },
+    {
+     "id": "weather_transform", "label": "weather_transform", "sub": "08:00, waits for ingest", "owner": "weather-pipeline", "x": 360, "y": 200,
+     "title": "weather_transform",
+     "rows": [["starts", "on_cron(\"0 8 * * *\") with the ingest gate"]],
+     "why": "Production owns ingest, so the gate stays.",
+     "links": []
+    },
+    {
+     "id": "best_station", "label": "best_weather_station", "sub": "read by timeseries-input", "owner": "bigquery", "x": 760, "y": 200, "w": 180,
+     "title": "location_year_month_best_weather_station",
+     "rows": [["read by", "timeseries-input and PROG-1745"]],
+     "why": "This table is the reason the chain exists.",
+     "links": []
+    }
+   ],
+   "edges": [
+    {"from": "geocode", "to": "weather_locate", "style": "dep"},
+    {"from": "weather_transform", "to": "weather_locate", "style": "dep", "label": "crosses code locations"},
+    {"from": "weather_locate", "to": "best_station", "style": "data"}
+   ]
+  },
+  {
+   "kind": "questions",
+   "heading": "Two questions before the walkthrough",
+   "items": [
+    {"id": "q1", "prompt": "The geocode job fails one morning. Does locate run that day?", "answer": "Yes. It runs when `weather_transform` lands, with yesterday's geocode output.", "links": [["weather.py:49–57", "https://github.com/recurve-inc/tenant-pse/blob/b25f100d911c9ac0ba61921c30ac1fafe9e2a126/orchestration/src/tenant_pse_orchestration/defs/weather.py#L49-L57"]]}
+   ]
+  },
+  {
+   "kind": "trace",
+   "heading": "What happens after the 08:00 UTC tick",
+   "scenarios": [
+    {
+     "id": "geocode_fails",
+     "label": "Geocode fails",
+     "steps": [
+      {"when": "08:20", "text": "The geocode job fails, and the asset shows a failed run in Dagster+.", "states": {"geocode": "fail"}, "links": []},
+      {"when": "after the transform", "warn": true, "text": "Locate still runs, because its other parent updated.", "states": {"geocode": "fail", "weather_transform": "done", "weather_locate": "run", "best_station": "run"}, "links": []}
+     ]
+    }
+   ]
+  }
+ ]
+}

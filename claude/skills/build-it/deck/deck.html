@@ -1,0 +1,690 @@
+<meta charset="utf-8">
+<title>{{TITLE}}</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Sans+Condensed:wght@500;600&display=swap">
+<style>
+/* Layout: one topic per screen; tabs on top, slide arrows at the bottom; every map-bearing slide carries its own copy of the graph. */
+:root {
+  --bg: #f6f7f5; --surface: #ffffff; --ink: #1d2422; --muted: #5c6763; --rule: #d9deda;
+  --accent: #0f6b5c;
+  --o1: #f3dcb4; --o1-stroke: #9a6a1c;
+  --o2: #cfe0f2; --o2-stroke: #2f5f8f;
+  --o3: #dcebd0; --o3-stroke: #4d7a2a;
+  --o4: #ead6ee; --o4-stroke: #7a3f86;
+  --ext: #e4e6e4; --ext-stroke: #7a8480;
+  --run: #0f6b5c; --fail: #b3261e;
+  --warn-bg: #fff3d6; --warn-ink: #6b4a00;
+  --ok-bg: #e2f1ec; --ok-ink: #0f5246;
+  --wait-bg: #e8eaf6; --wait-ink: #303a7a;
+  --hi-bg: #fbe3e1; --hi-ink: #8a1c14;
+  --code-bg: #eef1ef;
+  --f-display: "IBM Plex Sans Condensed", "Arial Narrow", sans-serif;
+  --f-body: "IBM Plex Sans", system-ui, sans-serif;
+  --f-mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #141917; --surface: #1c2220; --ink: #e4e9e6; --muted: #9aa5a0; --rule: #2e3633;
+    --accent: #5cc4ad;
+    --o1: #4a3a1f; --o1-stroke: #e0b25f;
+    --o2: #1f3449; --o2-stroke: #7fb2e5;
+    --o3: #263a1d; --o3-stroke: #9ccc75;
+    --o4: #3a2440; --o4-stroke: #d29be0;
+    --ext: #2a302e; --ext-stroke: #8d9893;
+    --run: #5cc4ad; --fail: #ff8a80;
+    --warn-bg: #3a2f12; --warn-ink: #f3d48a;
+    --ok-bg: #173229; --ok-ink: #9be0cc;
+    --wait-bg: #24284a; --wait-ink: #b9c0f5;
+    --hi-bg: #3d1e1b; --hi-ink: #ffb4ab;
+    --code-bg: #232a28;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #141917; --surface: #1c2220; --ink: #e4e9e6; --muted: #9aa5a0; --rule: #2e3633;
+  --accent: #5cc4ad;
+  --o1: #4a3a1f; --o1-stroke: #e0b25f;
+  --o2: #1f3449; --o2-stroke: #7fb2e5;
+  --o3: #263a1d; --o3-stroke: #9ccc75;
+  --o4: #3a2440; --o4-stroke: #d29be0;
+  --ext: #2a302e; --ext-stroke: #8d9893;
+  --run: #5cc4ad; --fail: #ff8a80;
+  --warn-bg: #3a2f12; --warn-ink: #f3d48a;
+  --ok-bg: #173229; --ok-ink: #9be0cc;
+  --wait-bg: #24284a; --wait-ink: #b9c0f5;
+  --hi-bg: #3d1e1b; --hi-ink: #ffb4ab;
+  --code-bg: #232a28;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body { background: var(--bg); color: var(--ink); font-family: var(--f-body); font-size: 15px; line-height: 1.55; overflow: hidden; }
+h1, h2, h3 { font-family: var(--f-display); text-wrap: balance; margin: 0; letter-spacing: 0.01em; }
+h1 { font-size: 2.4rem; line-height: 1.15; }
+h2 { font-size: 1.45rem; }
+h3 { font-size: 1.05rem; }
+p { margin: 0; max-width: 72ch; }
+.eyebrow { font-family: var(--f-mono); font-size: 0.75rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+code { font-family: var(--f-mono); font-size: 0.86em; background: var(--code-bg); padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere; }
+a { color: var(--accent); }
+a.ref { font-family: var(--f-mono); font-size: 0.8rem; text-decoration: none; border-bottom: 1px solid currentColor; overflow-wrap: anywhere; }
+a.ref:hover { border-bottom-width: 2px; }
+kbd { font-family: var(--f-mono); font-size: 0.8em; border: 1px solid var(--rule); border-bottom-width: 2px; border-radius: 4px; padding: 0 5px; background: var(--surface); }
+.stack { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; }
+.chip { font-family: var(--f-mono); font-size: 0.72rem; padding: 2px 8px; border-radius: 999px; white-space: nowrap; background: var(--code-bg); color: var(--muted); }
+.chip.ok { background: var(--ok-bg); color: var(--ok-ink); }
+.chip.warn { background: var(--warn-bg); color: var(--warn-ink); }
+.chip.wait { background: var(--wait-bg); color: var(--wait-ink); }
+.chip.hi { background: var(--hi-bg); color: var(--hi-ink); }
+button { font: inherit; font-size: 0.85rem; font-weight: 500; border-radius: 6px; padding: 6px 12px; cursor: pointer; border: 1px solid var(--accent); background: var(--accent); color: var(--surface); }
+button.ghost { background: transparent; color: var(--accent); }
+button:disabled { opacity: 0.45; cursor: default; }
+textarea, select { font: inherit; font-size: 0.92rem; color: var(--ink); background: var(--bg); border: 1px solid var(--rule); border-radius: 6px; padding: 8px 10px; }
+textarea { width: 100%; min-height: 64px; resize: vertical; }
+textarea:focus-visible, button:focus-visible, select:focus-visible, .node:focus-visible rect { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.deck { height: 100%; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; }
+.tabs { display: flex; gap: 4px; overflow-x: auto; border-bottom: 1px solid var(--rule); background: var(--surface); padding-block: 8px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+.tabs button { background: transparent; border: 1px solid transparent; color: var(--muted); white-space: nowrap; font-family: var(--f-mono); font-size: 0.78rem; }
+.tabs button[aria-current="true"] { color: var(--ink); border-color: var(--rule); background: var(--bg); }
+.tabs button .n { color: var(--accent); margin-right: 6px; }
+.slides { min-height: 0; position: relative; }
+.slide { height: 100%; overflow-y: auto; padding-block: 28px 40px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+.slide-inner { max-width: 900px; margin: 0 auto; display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); }
+.slide-inner.wide { max-width: 1180px; }
+.slide.start .slide-inner { min-height: 70%; align-content: center; }
+.deckbar { display: flex; align-items: center; justify-content: center; gap: 14px; border-top: 1px solid var(--rule); background: var(--surface); padding-block: 8px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+.deckbar .count { font-family: var(--f-mono); font-size: 0.8rem; color: var(--muted); min-width: 12ch; text-align: center; }
+.deckbar button { padding: 4px 14px; }
+.deckbar .hint { font-size: 0.75rem; color: var(--muted); }
+
+.card { background: var(--surface); border: 1px solid var(--rule); border-radius: 8px; padding: 14px 16px; display: grid; gap: 8px; align-content: start; min-width: 0; grid-template-columns: minmax(0, 1fr); }
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; }
+.cards h3 { font-size: 0.95rem; color: var(--muted); font-family: var(--f-mono); font-weight: 500; text-transform: uppercase; letter-spacing: 0.06em; }
+
+.legend { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 0.82rem; color: var(--muted); }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.sw { width: 18px; height: 12px; border-radius: 3px; border: 1.5px solid; display: inline-block; }
+.sw.run { background: transparent; border: 3px solid var(--run); }
+.sw.fail { background: transparent; border: 3px solid var(--fail); }
+.sw.read { background: transparent; border: 2px dashed var(--muted); }
+.sw.hi { background: transparent; border: 3px solid var(--accent); }
+.ln { width: 26px; height: 0; border-top: 2px solid var(--muted); display: inline-block; }
+.ln.data { border-top-style: dashed; }
+.o1 { --fill: var(--o1); --stroke: var(--o1-stroke); }
+.o2 { --fill: var(--o2); --stroke: var(--o2-stroke); }
+.o3 { --fill: var(--o3); --stroke: var(--o3-stroke); }
+.o4 { --fill: var(--o4); --stroke: var(--o4-stroke); }
+.ext { --fill: var(--ext); --stroke: var(--ext-stroke); }
+.sw.owner { background: var(--fill); border-color: var(--stroke); }
+
+.mapgrid { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; align-items: start; }
+@media (max-width: 860px) { .mapgrid { grid-template-columns: minmax(0, 1fr); } }
+.diagram { background: var(--surface); border: 1px solid var(--rule); border-radius: 8px; overflow-x: auto; }
+.diagram svg { display: block; min-width: 640px; width: 100%; height: auto; max-height: 62vh; }
+.diagram.small svg { max-height: 40vh; }
+.lane { fill: none; stroke: var(--rule); stroke-dasharray: 2 4; }
+.lane-label { font-family: var(--f-mono); font-size: 11px; fill: var(--muted); letter-spacing: 0.06em; }
+.node rect { fill: var(--fill); stroke: var(--stroke); stroke-width: 1.5; transition: stroke-width .15s, opacity .2s; }
+.node text { font-family: var(--f-mono); font-size: 12px; fill: var(--ink); pointer-events: none; }
+.node .sub { font-size: 10.5px; fill: var(--muted); }
+.node.clickable { cursor: pointer; }
+.node.clickable:hover rect { stroke-width: 3; }
+.node:focus { outline: none; }
+.node.selected rect { stroke: var(--accent); stroke-width: 3.5; }
+.edge { fill: none; stroke: var(--muted); stroke-width: 1.6; }
+.edge.data { stroke-dasharray: 5 4; }
+.edge-label { font-family: var(--f-mono); font-size: 10px; fill: var(--muted); }
+svg.dim .node rect { opacity: 0.35; }
+svg.dim .node text { opacity: 0.45; }
+svg.dim .node[class*="st-"] rect, svg.dim .node[class*="st-"] text { opacity: 1; }
+svg .node.st-run rect { stroke: var(--run); stroke-width: 4; }
+svg .node.st-fail rect { stroke: var(--fail); stroke-width: 4; }
+svg .node.st-read rect { stroke-dasharray: 4 3; stroke-width: 2.5; }
+svg .node.st-hi rect { stroke: var(--accent); stroke-width: 4; }
+.badge { font-family: var(--f-mono); font-size: 11px; font-weight: 600; }
+.node.st-fail .badge { fill: var(--fail); }
+.node.st-skip .badge { fill: var(--muted); }
+
+.panel dl { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 6px 10px; margin: 0; font-size: 0.88rem; }
+.panel dt { color: var(--muted); font-family: var(--f-mono); font-size: 0.75rem; padding-top: 2px; text-transform: uppercase; letter-spacing: 0.05em; }
+.panel dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.panel h3, .panel p { overflow-wrap: anywhere; }
+.why { font-size: 0.9rem; border-left: 3px solid var(--accent); padding-left: 10px; }
+.links { display: flex; flex-direction: column; gap: 4px; }
+.empty { color: var(--muted); font-size: 0.9rem; }
+.reveal { border-top: 1px solid var(--rule); padding-top: 10px; display: grid; gap: 6px; font-size: 0.92rem; }
+.saved { font-size: 0.78rem; color: var(--muted); font-family: var(--f-mono); }
+
+.tracebar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.scen { border: 1px solid var(--rule); background: var(--surface); color: var(--ink); }
+.scen[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.card.warnstep { border-color: var(--warn-ink); background: var(--warn-bg); }
+.when { font-family: var(--f-mono); font-size: 0.78rem; color: var(--muted); }
+.stepnav { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.dots { display: flex; gap: 5px; }
+.dots i { width: 8px; height: 8px; border-radius: 50%; background: var(--rule); display: block; }
+.dots i.on { background: var(--accent); }
+
+.steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.steps li { display: grid; grid-template-columns: 2.5em minmax(0, 1fr) auto; gap: 10px; align-items: baseline; background: var(--surface); border: 1px solid var(--rule); border-radius: 6px; padding: 6px 12px; font-size: 0.92rem; }
+.steps li.current { border-color: var(--accent); border-width: 2px; }
+.steps .n { font-family: var(--f-mono); color: var(--muted); }
+.kv { display: flex; flex-wrap: wrap; gap: 6px 22px; font-size: 0.9rem; }
+.kv b { font-family: var(--f-mono); font-weight: 500; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); margin-right: 6px; }
+.log { font-family: var(--f-mono); font-size: 0.8rem; color: var(--muted); display: grid; gap: 2px; }
+
+.decision { cursor: pointer; }
+.decision.active { border-color: var(--accent); border-width: 2px; }
+.decision .head { display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; }
+.decision ul { margin: 0; padding-left: 18px; display: grid; gap: 4px; font-size: 0.9rem; }
+
+.notelist { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.notelist li { background: var(--surface); border: 1px solid var(--rule); border-radius: 6px; padding: 8px 12px; font-size: 0.92rem; white-space: pre-wrap; overflow-wrap: anywhere; display: grid; gap: 4px; }
+.notelist .meta { font-family: var(--f-mono); font-size: 0.72rem; color: var(--muted); white-space: normal; }
+.notelist .response { white-space: pre-wrap; border-left: 3px solid var(--accent); padding-left: 10px; }
+.status-line { font-size: 0.82rem; color: var(--muted); }
+.loading { padding: 40px 16px; color: var(--muted); font-family: var(--f-mono); }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+
+<div class="deck">
+  <nav class="tabs" id="tabs" aria-label="Slides"></nav>
+  <main class="slides" id="slides"><p class="loading">Loading the task deck…</p></main>
+  <footer class="deckbar">
+    <button class="ghost" id="slide-prev" aria-label="Previous slide">←</button>
+    <span class="count" id="slide-count"></span>
+    <button class="ghost" id="slide-next" aria-label="Next slide">→</button>
+    <span class="hint"><kbd>h</kbd><kbd>l</kbd> slides · <kbd>j</kbd><kbd>k</kbd> scroll · <kbd>n</kbd> note</span>
+  </footer>
+</div>
+
+<script>
+const OWNER_TONES = ["o1", "o2", "o3", "o4"];
+const STATE_CLASSES = ["st-run", "st-fail", "st-done", "st-read", "st-skip", "st-hi"];
+const SVG_NS = "http://www.w3.org/2000/svg";
+let db = null;
+let deck = null;
+let slideEls = [];
+let current = 0;
+let noteSlideIndex = -1;
+
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text != null) e.textContent = String(text);
+  return e;
+}
+function svgEl(tag, attrs) {
+  const e = document.createElementNS(SVG_NS, tag);
+  Object.entries(attrs || {}).forEach(([k, v]) => e.setAttribute(k, String(v)));
+  return e;
+}
+function rich(tag, cls, text) {
+  const e = el(tag, cls);
+  String(text || "").split("`").forEach((part, i) => {
+    if (!part) return;
+    e.append(i % 2 ? el("code", null, part) : document.createTextNode(part));
+  });
+  return e;
+}
+function safeUrl(url) {
+  return typeof url === "string" && url.startsWith("https://") ? url : null;
+}
+function refLink(label, url) {
+  const href = safeUrl(url);
+  if (!href) return el("span", "ref", label);
+  const a = el("a", "ref", label);
+  a.href = href; a.target = "_blank"; a.rel = "noopener";
+  return a;
+}
+function linkRow(links, vertical) {
+  const box = el("div", vertical ? "links" : "stack");
+  (links || []).forEach((l) => {
+    const [label, url] = Array.isArray(l) ? l : [l.label, l.url];
+    box.append(refLink(label, url));
+  });
+  return box;
+}
+function header(slide, fallbackEyebrow) {
+  const frag = [];
+  if (slide.eyebrow || fallbackEyebrow) frag.push(el("span", "eyebrow", slide.eyebrow || fallbackEyebrow));
+  if (slide.heading) frag.push(rich("h2", null, slide.heading));
+  if (slide.intro) frag.push(rich("p", null, slide.intro));
+  return frag;
+}
+
+/* ---------- map ---------- */
+function ownerTone(map) {
+  const tones = {};
+  let i = 0;
+  (map.owners || []).forEach((o) => { tones[o.id] = o.external ? "ext" : OWNER_TONES[i++ % OWNER_TONES.length]; });
+  return tones;
+}
+function anchor(a, b) {
+  const ac = { x: a.x + a.w / 2, y: a.y + a.h / 2 };
+  const bc = { x: b.x + b.w / 2, y: b.y + b.h / 2 };
+  const dx = bc.x - ac.x, dy = bc.y - ac.y;
+  if (Math.abs(dx) >= Math.abs(dy)) {
+    const s = { x: dx > 0 ? a.x + a.w : a.x, y: ac.y };
+    const t = { x: dx > 0 ? b.x : b.x + b.w, y: bc.y };
+    const c = (t.x - s.x) / 2;
+    return `M${s.x},${s.y} C${s.x + c},${s.y} ${t.x - c},${t.y} ${t.x},${t.y}`;
+  }
+  const s = { x: ac.x, y: dy > 0 ? a.y + a.h : a.y };
+  const t = { x: bc.x, y: dy > 0 ? b.y : b.y + b.h };
+  const c = (t.y - s.y) / 2;
+  return `M${s.x},${s.y} C${s.x},${s.y + c} ${t.x},${t.y - c} ${t.x},${t.y}`;
+}
+function drawMap(map, opts) {
+  const width = map.width || 960, height = map.height || 430;
+  const svg = svgEl("svg", { viewBox: `0 0 ${width} ${height}`, role: "img", "aria-label": map.heading || "Map" });
+  const marker = svgEl("marker", { id: "arr-" + opts.id, viewBox: "0 0 10 10", refX: 9, refY: 5, markerWidth: 7, markerHeight: 7, orient: "auto-start-reverse" });
+  const tip = svgEl("path", { d: "M0,0 L10,5 L0,10 z" });
+  tip.style.fill = "var(--muted)";
+  marker.append(tip);
+  const defs = svgEl("defs"); defs.append(marker); svg.append(defs);
+  (map.lanes || []).forEach((lane) => {
+    svg.append(svgEl("rect", { class: "lane", x: 8, y: lane.y, width: width - 16, height: lane.height, rx: 6 }));
+    const t = svgEl("text", { class: "lane-label", x: 20, y: lane.y + 20 });
+    t.textContent = String(lane.label || "").toUpperCase();
+    svg.append(t);
+  });
+  const boxes = {};
+  (map.nodes || []).forEach((n) => { boxes[n.id] = { x: n.x, y: n.y, w: n.w || 150, h: n.h || 56 }; });
+  (map.edges || []).forEach((e) => {
+    const a = boxes[e.from], b = boxes[e.to];
+    if (!a || !b) return;
+    const path = svgEl("path", { class: "edge" + (e.style === "data" ? " data" : ""), d: anchor(a, b), "marker-end": `url(#arr-${opts.id})` });
+    svg.append(path);
+    if (e.label) {
+      const t = svgEl("text", { class: "edge-label", x: (a.x + a.w + b.x) / 2, y: (a.y + b.y + b.h) / 2 - 6 });
+      t.textContent = e.label;
+      svg.append(t);
+    }
+  });
+  const tones = ownerTone(map);
+  const nodeEls = {};
+  (map.nodes || []).forEach((n) => {
+    const box = boxes[n.id];
+    const g = svgEl("g", { class: "node " + (tones[n.owner] || "ext") });
+    g.dataset.id = n.id;
+    g.append(svgEl("rect", { x: box.x, y: box.y, width: box.w, height: box.h, rx: 6 }));
+    const label = svgEl("text", { x: box.x + 12, y: box.y + 23 }); label.textContent = n.label || n.id; g.append(label);
+    if (n.sub) { const sub = svgEl("text", { class: "sub", x: box.x + 12, y: box.y + 42 }); sub.textContent = n.sub; g.append(sub); }
+    const badge = svgEl("text", { class: "badge", x: box.x + box.w - 18, y: box.y + 18 }); g.append(badge);
+    if (opts.onSelect) {
+      g.classList.add("clickable");
+      g.setAttribute("tabindex", "0");
+      g.setAttribute("role", "button");
+      g.setAttribute("aria-label", n.label || n.id);
+      g.addEventListener("click", () => opts.onSelect(n.id));
+      g.addEventListener("keydown", (ev) => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); opts.onSelect(n.id); } });
+    }
+    nodeEls[n.id] = g;
+    svg.append(g);
+  });
+  function paint(states) {
+    svg.classList.toggle("dim", !!states);
+    Object.entries(nodeEls).forEach(([id, g]) => {
+      g.classList.remove(...STATE_CLASSES);
+      const badge = g.querySelector(".badge");
+      badge.textContent = "";
+      const st = states && states[id];
+      if (!st) return;
+      g.classList.add("st-" + st);
+      if (st === "fail") badge.textContent = "✕";
+      if (st === "skip") badge.textContent = "–";
+    });
+  }
+  function select(id) { Object.values(nodeEls).forEach((g) => g.classList.toggle("selected", g.dataset.id === id)); }
+  return { svg, paint, select };
+}
+function mapLegend(map) {
+  const legend = el("div", "legend");
+  const tones = ownerTone(map);
+  (map.owners || []).forEach((o) => {
+    const s = el("span"); const sw = el("i", "sw owner " + tones[o.id]);
+    s.append(sw, document.createTextNode(o.label)); legend.append(s);
+  });
+  const styles = map.edge_legend || {};
+  [["dep", ""], ["data", " data"]].forEach(([key, cls]) => {
+    if (!styles[key]) return;
+    const s = el("span"); s.append(el("i", "ln" + cls), document.createTextNode(styles[key])); legend.append(s);
+  });
+  return legend;
+}
+function findMap() { return (deck.slides || []).find((s) => s.kind === "map"); }
+
+/* ---------- slide renderers ---------- */
+const RENDER = {
+  start(slide, inner) {
+    inner.append(el("span", "eyebrow", deck.eyebrow || "build-it task deck"), rich("h1", null, deck.title || "Task"));
+    if (deck.links && deck.links.length) {
+      const row = el("div", "stack");
+      deck.links.forEach((l) => {
+        row.append(refLink(l.label, l.url));
+        if (l.chip) row.append(el("span", "chip " + (l.chip_kind || ""), l.chip));
+      });
+      inner.append(row);
+    }
+    if (deck.summary) inner.append(rich("p", null, deck.summary));
+    inner.append(el("p", "status-line", "Updated " + (deck.generated_at ? new Date(deck.generated_at).toLocaleString() : "at an unknown time") + "."));
+  },
+  problem(slide, inner) {
+    inner.append(...header(slide, "The problem"));
+    const cards = el("div", "cards");
+    (slide.cards || []).forEach((c) => {
+      const card = el("div", "card");
+      card.append(el("h3", null, c.title), rich("p", null, c.body));
+      if (c.links) card.append(linkRow(c.links));
+      cards.append(card);
+    });
+    inner.append(cards);
+  },
+  map(slide, inner) {
+    inner.classList.add("wide");
+    inner.append(...header(slide, "The map"));
+    if (slide.encoding) inner.append(rich("p", "status-line", slide.encoding));
+    inner.append(mapLegend(slide));
+    const grid = el("div", "mapgrid");
+    const host = el("div", "diagram");
+    const panel = el("aside", "card panel");
+    panel.setAttribute("aria-live", "polite");
+    panel.append(el("p", "empty", "Select a box to see what starts it, what it reads and writes, and the code behind it."));
+    const byId = Object.fromEntries((slide.nodes || []).map((n) => [n.id, n]));
+    const drawn = drawMap(slide, { id: "map", onSelect: (id) => {
+      drawn.select(id);
+      const n = byId[id];
+      panel.replaceChildren(el("h3", null, n.title || n.label || n.id));
+      if (n.rows && n.rows.length) {
+        const dl = el("dl");
+        n.rows.forEach(([k, v]) => dl.append(el("dt", null, k), rich("dd", null, v)));
+        panel.append(dl);
+      }
+      if (n.why) panel.append(rich("p", "why", n.why));
+      if (n.links) panel.append(linkRow(n.links, true));
+    } });
+    host.append(drawn.svg);
+    grid.append(host, panel);
+    inner.append(grid);
+  },
+  questions(slide, inner) {
+    inner.append(...header(slide, "Check yourself"));
+    (slide.items || []).forEach((q, i) => {
+      const box = el("div", "card");
+      box.append(el("span", "eyebrow", "Question " + (i + 1)), rich("p", null, q.prompt));
+      const ta = el("textarea"); ta.id = "answer-" + q.id; ta.placeholder = "Your prediction (optional)";
+      const row = el("div", "stack");
+      const btn = el("button", "ghost", "Reveal the answer");
+      const saved = el("span", "saved", "");
+      row.append(btn, saved);
+      const rev = el("div", "reveal"); rev.hidden = true;
+      rev.append(rich("p", null, q.answer));
+      if (q.links) rev.append(linkRow(q.links));
+      btn.addEventListener("click", () => {
+        rev.hidden = !rev.hidden;
+        btn.textContent = rev.hidden ? "Reveal the answer" : "Hide the answer";
+        if (!rev.hidden) saveAnswer(q.id, ta, saved, true);
+      });
+      let timer = null;
+      ta.addEventListener("input", () => { clearTimeout(timer); saved.textContent = "…"; timer = setTimeout(() => saveAnswer(q.id, ta, saved, false), 800); });
+      loadAnswer(q.id, ta);
+      box.append(ta, row, rev);
+      inner.append(box);
+    });
+  },
+  trace(slide, inner) {
+    inner.classList.add("wide");
+    inner.append(...header(slide, "One run, traced"));
+    const map = findMap();
+    const bar = el("div", "tracebar");
+    const host = el("div", "diagram small");
+    const drawn = map ? drawMap(map, { id: "trace-" + slideEls.length }) : null;
+    if (drawn) host.append(drawn.svg);
+    const legend = el("div", "legend");
+    [["run", "runs"], ["read", "read"], ["fail", "fails"]].forEach(([c, t]) => { const s = el("span"); s.append(el("i", "sw " + c), document.createTextNode(t)); legend.append(s); });
+    legend.append(el("span", null, "✕ failed · – did not run · faded: not involved"));
+    const card = el("div", "card");
+    const nav = el("div", "stepnav");
+    const prev = el("button", "ghost", "← Back"), next = el("button", null, "Next →"), dots = el("div", "dots"), clear = el("button", "ghost", "Clear");
+    nav.append(prev, next, dots, clear);
+    let scen = null, step = 0;
+    const scenarios = slide.scenarios || [];
+    function render() {
+      bar.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.id === (scen && scen.id))));
+      card.replaceChildren(); dots.replaceChildren();
+      if (!scen) {
+        card.className = "card";
+        card.append(el("p", null, "Choose a scenario to start."));
+        if (drawn) drawn.paint(null);
+        prev.disabled = true; next.disabled = true;
+        return;
+      }
+      const s = scen.steps[step];
+      card.className = "card" + (s.warn ? " warnstep" : "");
+      card.append(el("span", "when", `Step ${step + 1} of ${scen.steps.length}` + (s.when ? ` · ${s.when}` : "")), rich("p", null, s.text));
+      if (s.links && s.links.length) card.append(linkRow(s.links));
+      scen.steps.forEach((_, i) => { const d = el("i"); if (i <= step) d.className = "on"; dots.append(d); });
+      if (drawn) drawn.paint(s.states || {});
+      prev.disabled = step === 0; next.disabled = step === scen.steps.length - 1;
+    }
+    scenarios.forEach((sc) => {
+      const b = el("button", "scen", sc.label); b.dataset.id = sc.id;
+      b.addEventListener("click", () => { scen = sc; step = 0; render(); });
+      bar.append(b);
+    });
+    prev.addEventListener("click", () => { if (scen && step > 0) { step--; render(); } });
+    next.addEventListener("click", () => { if (scen && step < scen.steps.length - 1) { step++; render(); } });
+    clear.addEventListener("click", () => { scen = null; render(); });
+    render();
+    inner.append(bar, host, legend, card, nav);
+  },
+  status(slide, inner) {
+    inner.append(el("span", "eyebrow", "Where the task is"), el("h2", null, "State: " + (slide.state || "unknown")));
+    const kv = el("div", "kv");
+    [["profile", slide.profile], ["tier", slide.tier], ["kind", slide.task_kind], ["step", slide.step]].forEach(([k, v]) => {
+      if (v == null) return;
+      const s = el("span"); s.append(el("b", null, k), document.createTextNode(String(v))); kv.append(s);
+    });
+    inner.append(kv);
+    if (slide.waiting_on) inner.append(el("p", null, "Waiting on " + slide.waiting_on + "."));
+    if (slide.steps && slide.steps.length) {
+      inner.append(el("h3", null, "Plan"));
+      const list = el("ol", "steps");
+      slide.steps.forEach((s) => {
+        const li = el("li", s.n === slide.step ? "current" : null);
+        const chip = el("span", "chip " + (s.status === "done" ? "ok" : s.n === slide.step ? "warn" : ""), s.status === "done" ? "done" : s.n === slide.step ? "in progress" : "todo");
+        li.append(el("span", "n", s.n), rich("span", null, s.title), chip);
+        list.append(li);
+      });
+      inner.append(list);
+    }
+    if (slide.prs && slide.prs.length) {
+      inner.append(el("h3", null, "Pull requests"));
+      inner.append(linkRow(slide.prs.map((p) => [`#${p.number} ${p.title || ""}`, p.url]), true));
+    }
+    if (slide.log && slide.log.length) {
+      inner.append(el("h3", null, "Recent transitions"));
+      const log = el("div", "log");
+      slide.log.forEach((e) => log.append(el("span", null, `${e.from} → ${e.to} (${e.guard})`)));
+      inner.append(log);
+    }
+  },
+  decisions(slide, inner) {
+    inner.classList.add("wide");
+    inner.append(el("span", "eyebrow", "Decisions made for you"), el("h2", null, "Delegated decisions, hardest to reverse first"));
+    const map = findMap();
+    const host = el("div", "diagram small");
+    const drawn = map ? drawMap(map, { id: "dec-" + slideEls.length }) : null;
+    if (drawn) { host.append(drawn.svg); inner.append(host); }
+    const cost = { high: "hi", medium: "warn", low: "ok" };
+    const cards = [];
+    (slide.items || []).forEach((d) => {
+      const card = el("div", "card decision");
+      card.tabIndex = 0;
+      const head = el("div", "head");
+      head.append(el("span", "chip " + (cost[d.reverse_cost] || ""), (d.reverse_cost || "unrated") + " to reverse"), el("b", null, d.id), rich("span", null, d.point));
+      card.append(head, rich("p", null, d.choice));
+      if (d.consequence) card.append(rich("p", "why", d.consequence));
+      if (d.rejected && d.rejected.length) {
+        const ul = el("ul");
+        d.rejected.forEach((r) => ul.append(rich("li", null, `Rejected: ${r.option}. ${r.why || ""}`)));
+        card.append(ul);
+      }
+      if (d.links) card.append(linkRow(d.links));
+      const activate = () => {
+        cards.forEach((c) => c.classList.toggle("active", c === card));
+        if (drawn) drawn.paint(d.nodes && d.nodes.length ? Object.fromEntries(d.nodes.map((n) => [n, "hi"])) : null);
+      };
+      card.addEventListener("click", activate);
+      card.addEventListener("focus", activate);
+      cards.push(card);
+      inner.append(card);
+    });
+  },
+  notes(slide, inner) {
+    inner.append(el("span", "eyebrow", "Inbox"), el("h2", null, "Ideas, questions, changes you want"));
+    inner.append(el("p", null, "Notes reach the task before its next step. Press n on any slide to write a note about that slide."));
+    const about = el("select"); about.id = "note-about";
+    about.append(new Option("General", "general"));
+    (deck.slides || []).forEach((s) => { if (s.kind !== "notes") about.append(new Option(s.tab || s.kind, s.slug)); });
+    const ta = el("textarea"); ta.id = "note-input"; ta.placeholder = "A design idea, a doubt, something that looks wrong";
+    const row = el("div", "stack");
+    const add = el("button", null, "Add note"); add.id = "note-add"; add.disabled = true;
+    const status = el("span", "status-line", "Connecting…");
+    row.append(about, add, status);
+    const list = el("ul", "notelist");
+    inner.append(ta, row, list);
+    add.addEventListener("click", async () => {
+      const text = ta.value.trim();
+      if (!text || !db) return;
+      add.disabled = true;
+      try {
+        await db.collection("notes").add({ text, slide: about.value, handled: false, createdAt: new Date().toISOString() });
+        ta.value = "";
+      } catch (e) { status.textContent = "Could not save the note. Try again."; }
+      add.disabled = false;
+    });
+    whenDb((ready) => {
+      if (!ready) { status.textContent = "Notes need a signed-in claude.ai viewer."; return; }
+      add.disabled = false; status.textContent = "";
+      db.collection("notes").orderBy("createdAt", "asc").onSnapshot((snap) => {
+        list.replaceChildren();
+        if (!snap.docs.length) status.textContent = "No notes yet.";
+        snap.docs.forEach((d) => {
+          const v = d.data() || {};
+          const li = el("li", null, String(v.text || ""));
+          const meta = [v.slide && v.slide !== "general" ? "about " + v.slide : null, v.createdAt ? new Date(v.createdAt).toLocaleString() : null, v.handled ? "handled" : "waiting for the next step"].filter(Boolean).join(" · ");
+          li.append(el("span", "meta", meta));
+          if (v.response) li.append(el("span", "response", String(v.response)));
+          list.append(li);
+        });
+      }, () => { status.textContent = "Could not load notes."; });
+    });
+  },
+};
+
+/* ---------- db ---------- */
+const dbWaiters = [];
+let dbSettled = false;
+function whenDb(fn) { if (dbSettled) fn(!!db); else dbWaiters.push(fn); }
+async function connectDb() {
+  const timer = setTimeout(() => settle(), 10000);
+  function settle() { if (dbSettled) return; dbSettled = true; clearTimeout(timer); dbWaiters.splice(0).forEach((f) => f(!!db)); }
+  try { db = window.claude ? await window.claude.use("db") : null; } catch (e) { db = null; }
+  settle();
+}
+function loadAnswer(id, ta) {
+  whenDb(async (ready) => {
+    if (!ready) return;
+    try { const snap = await db.doc("answers/" + id).get(); if (snap.exists && !ta.value) ta.value = String(snap.data().text || ""); } catch (e) {}
+  });
+}
+async function saveAnswer(id, ta, savedEl, revealed) {
+  if (!db) { savedEl.textContent = "not saved: storage unavailable here"; return; }
+  const patch = { text: ta.value, updatedAt: new Date().toISOString() };
+  if (revealed) patch.revealedAt = new Date().toISOString();
+  try {
+    const ref = db.doc("answers/" + id);
+    const snap = await ref.get();
+    if (snap.exists) await ref.update(patch); else await ref.set(patch);
+    savedEl.textContent = "saved";
+  } catch (e) { savedEl.textContent = "not saved"; }
+}
+
+/* ---------- deck shell ---------- */
+const TAB_NAMES = { start: "Start", problem: "Problem", map: "Map", questions: "Questions", trace: "Walkthrough", status: "Status", decisions: "Decisions", notes: "Inbox" };
+function build() {
+  const slidesEl = document.getElementById("slides");
+  const tabsEl = document.getElementById("tabs");
+  slidesEl.replaceChildren(); tabsEl.replaceChildren();
+  const seen = {};
+  const slides = [{ kind: "start" }, ...(deck.slides || []).filter((s) => RENDER[s.kind])];
+  slides.forEach((s) => { seen[s.kind] = (seen[s.kind] || 0) + 1; s.slug = s.slug || (seen[s.kind] > 1 ? `${s.kind}-${seen[s.kind]}` : s.kind); });
+  slideEls = [];
+  slides.forEach((s, i) => {
+    const section = el("section", "slide " + s.kind);
+    section.dataset.slug = s.slug;
+    const inner = el("div", "slide-inner");
+    section.append(inner);
+    slideEls.push(section);
+    RENDER[s.kind](s, inner);
+    slidesEl.append(section);
+    if (s.kind === "notes") noteSlideIndex = i;
+    const b = el("button");
+    b.append(el("span", "n", String(i)), document.createTextNode(s.tab || TAB_NAMES[s.kind] || s.kind));
+    b.addEventListener("click", () => go(i));
+    tabsEl.append(b);
+  });
+  document.title = String(deck.title || document.title);
+  fromHash();
+}
+function go(i, fromHashChange) {
+  current = Math.max(0, Math.min(slideEls.length - 1, i));
+  slideEls.forEach((s, j) => { s.hidden = j !== current; });
+  document.getElementById("tabs").querySelectorAll("button").forEach((b, j) => b.setAttribute("aria-current", String(j === current)));
+  document.getElementById("slide-count").textContent = `${current + 1} / ${slideEls.length}`;
+  document.getElementById("slide-prev").disabled = current === 0;
+  document.getElementById("slide-next").disabled = current === slideEls.length - 1;
+  slideEls[current].scrollTop = 0;
+  const slug = slideEls[current].dataset.slug;
+  if (!fromHashChange && location.hash !== "#" + slug) { try { history.replaceState(null, "", "#" + slug); } catch (e) { location.hash = slug; } }
+}
+function fromHash() {
+  const i = slideEls.findIndex((s) => "#" + s.dataset.slug === location.hash);
+  go(i >= 0 ? i : 0, true);
+}
+function noteAboutCurrent() {
+  if (noteSlideIndex < 0) return;
+  const slug = slideEls[current].dataset.slug;
+  go(noteSlideIndex);
+  const about = document.getElementById("note-about");
+  if (about && [...about.options].some((o) => o.value === slug)) about.value = slug;
+  const input = document.getElementById("note-input");
+  if (input) input.focus();
+}
+document.getElementById("slide-prev").addEventListener("click", () => go(current - 1));
+document.getElementById("slide-next").addEventListener("click", () => go(current + 1));
+document.addEventListener("keydown", (e) => {
+  const t = e.target;
+  if (t && (t.tagName === "TEXTAREA" || t.tagName === "INPUT" || t.tagName === "SELECT")) return;
+  if (e.ctrlKey || e.metaKey || e.altKey || !slideEls.length) return;
+  if (e.key === "ArrowRight" || e.key === "PageDown" || e.key === "l") { e.preventDefault(); go(current + 1); }
+  else if (e.key === "ArrowLeft" || e.key === "PageUp" || e.key === "h") { e.preventDefault(); go(current - 1); }
+  else if (e.key === "j") { e.preventDefault(); slideEls[current].scrollBy({ top: 80 }); }
+  else if (e.key === "k") { e.preventDefault(); slideEls[current].scrollBy({ top: -80 }); }
+  else if (e.key === "n") { e.preventDefault(); noteAboutCurrent(); }
+});
+window.addEventListener("hashchange", fromHash);
+
+connectDb();
+fetch("deck.json", { cache: "no-store" })
+  .then((r) => { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+  .then((data) => { deck = data; build(); })
+  .catch((e) => {
+    const main = document.getElementById("slides");
+    main.replaceChildren(el("p", "loading", "Could not load deck.json: " + e.message));
+  });
+</script>
