@@ -53,4 +53,4 @@ Nothing else. No preamble, no summary, no recommendations section, no restatemen
 
 ## Gotchas
 
-- **A step check that passes without the code of the step.** For each check, ask whether it fails when you revert the step's change. A check fails to do this when it creates the state that the step must create. It also fails when it runs against a fake of the changed code. Example: `SETUP.md:41` in CW-9. The Docker check created `~/.config/.git`, so the clone guard skipped the clone.
+- **A step check that passes without the code of the step.** For each check, ask whether it fails when you revert the step's change. A check fails to do this when it creates the state that the step must create. It also fails when it runs against a fake of the changed code. Example: `SETUP.md:41` in this config repo. The Docker check created `~/.config/.git`, so the clone guard skipped the clone.
