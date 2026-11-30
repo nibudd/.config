@@ -123,8 +123,23 @@ def test_lean_skips_orient_direct_and_the_second_review(source, guard, expected)
 
 
 @pytest.mark.parametrize(
+    ("guard", "expected"),
+    [("clean", "wrap"), ("survives", "fix"), ("approach", "direct")],
+)
+def test_full_fix_round_goes_back_to_direct_only_for_the_approach(guard, expected):
+    assert workflow.transition({"state": "fix"}, guard).state["state"] == expected
+
+
+@pytest.mark.parametrize(
     ("source", "guard"),
-    [("design", "gap"), ("plan", "contradicts"), ("fix", "clean"), ("fix", "survives"), ("implement", "summarized")],
+    [
+        ("design", "gap"),
+        ("plan", "contradicts"),
+        ("fix", "clean"),
+        ("fix", "survives"),
+        ("fix", "approach"),
+        ("implement", "summarized"),
+    ],
 )
 def test_lean_rejects_guards_into_skipped_states(source, guard):
     with pytest.raises(TransitionError, match="no guard"):

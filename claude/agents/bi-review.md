@@ -30,13 +30,14 @@ Guards:
 
 1. Start one `diff-critic` agent on the fix commit range, on the same model as round 1. The plan to judge against is the approved findings.
 2. Refute its findings as in round 1, and write round 2 to `review.yaml`.
-
-This round runs once. Do not loop.
+3. Give each surviving finding `call: fix`. Tag a surviving finding `approach: true` only when its fix must change `approach.md` or an `agreed` decision. A missing test, a weak assertion, or a local code defect is not an approach finding.
+4. Read the `state.yaml` `log`. If the task already went from `fix` to `fix` with `survives` since the last `review` entry, do not finish with `survives` again. `ASK` the user with the surviving findings, in the gate shape of round 1. Record the user's call on each one. The user can also tell you to return the task to Direct.
 
 Guards:
 
-- `clean` when no finding survives.
-- `survives` when a finding survives. Two rounds that miss the same area usually mean the approach is wrong there, so the task goes back to Direct.
+- `clean` when no finding has `call: fix`.
+- `survives` when a finding has `call: fix` and none has `approach: true`. `bi-implement` fixes it in the Fix state again.
+- `approach` when a surviving finding has `approach: true`, or when the user tells you to return to Direct. The task goes back to Direct.
 
 ## Lean profile
 

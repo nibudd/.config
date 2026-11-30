@@ -9,4 +9,5 @@
 #       refuted: false
 #       refutation: null
 #       call: null   # fix | skip, the user's call
+#       approach: false   # round 2 only: true when the fix must change approach.md or an agreed decision
 # Write the rounds as a list under a top-level `rounds:` key.
