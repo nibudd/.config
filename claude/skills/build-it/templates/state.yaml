@@ -8,6 +8,9 @@ reviewer: null
 repos: []
 prs: []
 waiting_on: null
+deck: null
+notify: null
+deck_url: null
 steps_since_gate: 0
 step: null
 log: []

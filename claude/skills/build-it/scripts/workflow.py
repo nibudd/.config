@@ -31,7 +31,22 @@ CHECK_KINDS = ("command", "new_test", "planned", "none")
 BASELINES = ("pass", "fail", "new", "planned")
 STEPS_BEFORE_SUMMARY = {"full": 5, "lean": None}
 STEP_STATUSES = ("todo", "done")
-SETTABLE = {"kind": KINDS, "tier": TIERS, "profile": PROFILES, "reviewer": REVIEWERS, "waiting_on": None}
+REVERSE_COSTS = ("high", "medium", "low")
+DECK_MODES = ("on", "off")
+NOTIFY_LEVELS = ("off", "stops", "transitions")
+SLIDE_ORDER = ("problem", "map", "questions", "trace", "status", "decisions", "notes")
+GENERATED_SLIDES = ("status", "decisions", "notes")
+LOG_ON_STATUS = 8
+SETTABLE = {
+    "kind": KINDS,
+    "tier": TIERS,
+    "profile": PROFILES,
+    "reviewer": REVIEWERS,
+    "waiting_on": None,
+    "deck": DECK_MODES,
+    "notify": NOTIFY_LEVELS,
+    "deck_url": None,
+}
 
 FINISHED = "finished"
 
@@ -343,6 +358,8 @@ class Decisions(TaskFile):
             name = f"decisions.yaml: {d.get('id')}"
             if d.get("status") not in DECISION_STATUSES:
                 found.append(f"{name} has status {d.get('status')!r}")
+            if "reverse_cost" in d and d["reverse_cost"] not in REVERSE_COSTS:
+                found.append(f"{name} has reverse_cost {d['reverse_cost']!r}")
             for cited in d.get("serves", []):
                 if cited not in known:
                     found.append(f"{name} serves unknown {cited}")
@@ -436,6 +453,8 @@ class State(TaskFile):
             ("tier", (None, *TIERS)),
             ("profile", (None, *PROFILES)),
             ("reviewer", (None, *REVIEWERS)),
+            ("deck", (None, *DECK_MODES)),
+            ("notify", (None, *NOTIFY_LEVELS)),
         ):
             if self.data.get(name) not in allowed:
                 found.append(f"state.yaml: {name} is {self.data.get(name)!r}")
@@ -477,3 +496,48 @@ def validate(files: Iterable[TaskFile]) -> list[str]:
 
 def exit_problems(files: Iterable[TaskFile], state: dict[str, Any], guard: str) -> list[str]:
     return [p for f in files for p in f.exit_problems(state, guard)]
+
+
+def ranked_decisions(decisions: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
+    rank = {cost: i for i, cost in enumerate(REVERSE_COSTS)}
+    delegated = [d for d in decisions if d.get("status") == "delegated"]
+    return sorted(delegated, key=lambda d: rank.get(d.get("reverse_cost"), len(REVERSE_COSTS)))
+
+
+def status_slide(state: dict[str, Any], plan: dict[str, Any]) -> dict[str, Any]:
+    steps = [
+        {"n": s.get("n"), "title": s.get("title", ""), "status": s.get("status", "todo"), "commit": s.get("commit")}
+        for s in plan.get("steps") or []
+    ]
+    return {
+        "kind": "status",
+        "state": state.get("state"),
+        "profile": profile(state),
+        "tier": state.get("tier"),
+        "task_kind": state.get("kind"),
+        "waiting_on": state.get("waiting_on"),
+        "step": state.get("step"),
+        "steps": steps,
+        "log": (state.get("log") or [])[-LOG_ON_STATUS:],
+        "prs": state.get("prs") or [],
+        "repos": [{"path": r.get("path"), "branch": r.get("branch")} for r in state.get("repos") or []],
+    }
+
+
+def decisions_slide(decisions: Iterable[dict[str, Any]]) -> dict[str, Any] | None:
+    ranked = ranked_decisions(decisions)
+    return {"kind": "decisions", "items": ranked} if ranked else None
+
+
+def slide_rank(slide: dict[str, Any]) -> int:
+    kind = slide.get("kind")
+    return SLIDE_ORDER.index(kind) if kind in SLIDE_ORDER else len(SLIDE_ORDER)
+
+
+def build_deck(
+    content: dict[str, Any], state: dict[str, Any], plan: dict[str, Any], decisions: Iterable[dict[str, Any]], now: str
+) -> dict[str, Any]:
+    written = [s for s in content.get("slides") or [] if s.get("kind") not in GENERATED_SLIDES]
+    generated = [status_slide(state, plan), decisions_slide(decisions), {"kind": "notes"}]
+    slides = sorted([*written, *(s for s in generated if s)], key=slide_rank)
+    return {**content, "title": content.get("title") or state.get("key"), "generated_at": now, "slides": slides}

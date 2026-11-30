@@ -4,6 +4,8 @@
 # dependencies = ["pyyaml"]
 # ///
 import argparse
+import datetime
+import html
 import json
 import os
 import shutil
@@ -19,6 +21,8 @@ from workflow import Brief, Decisions, Plan, Review, State, TaskFile, Transition
 
 HERE = Path(__file__).resolve().parent
 TEMPLATES = HERE.parent / "templates"
+DECK_TEMPLATE = HERE.parent / "deck" / "deck.html"
+TITLE_SLOT = "{{TITLE}}"
 HOOKS = HERE.parents[2] / "hooks"
 
 
@@ -211,6 +215,30 @@ def cmd_tier_floor(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_deck(args: argparse.Namespace) -> int:
+    directory = task_dir(args.key)
+    state = read_yaml(directory / "state.yaml", {})
+    if not state.get("state"):
+        print(f"{directory}/state.yaml has no state. Run `bi.py init` first.", file=sys.stderr)
+        return 1
+    content_path = directory / "deck-content.json"
+    try:
+        content = json.loads(content_path.read_text()) if content_path.exists() else {}
+    except json.JSONDecodeError as error:
+        print(f"{content_path} is not valid JSON. Rewrite the whole file as valid JSON.\n{error}", file=sys.stderr)
+        return 1
+    now = datetime.datetime.now(datetime.UTC).isoformat(timespec="seconds")
+    deck = workflow.build_deck(content, state, read_yaml(directory / "plan.yaml", {}), read_yaml(directory / "decisions.yaml", []), now)
+    out = directory / "deck"
+    out.mkdir(exist_ok=True)
+    page = out / "index.html"
+    data = out / "deck.json"
+    page.write_text(DECK_TEMPLATE.read_text().replace(TITLE_SLOT, html.escape(str(deck["title"]))))
+    data.write_text(json.dumps(deck, indent=1, ensure_ascii=False, default=str))
+    print(json.dumps({"page": str(page), "data": str(data)}))
+    return 0
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(prog="bi.py")
     sub = parser.add_subparsers(required=True)
@@ -222,7 +250,7 @@ def main() -> int:
     init.add_argument("--reviewer", choices=workflow.REVIEWERS)
     init.add_argument("--worktree", metavar="BRANCH")
     init.set_defaults(func=cmd_init)
-    for name, func in (("validate", cmd_validate), ("baseline", cmd_baseline), ("tier-floor", cmd_tier_floor)):
+    for name, func in (("validate", cmd_validate), ("baseline", cmd_baseline), ("tier-floor", cmd_tier_floor), ("deck", cmd_deck)):
         p = sub.add_parser(name)
         p.add_argument("key")
         p.set_defaults(func=func)

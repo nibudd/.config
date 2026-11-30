@@ -10,4 +10,7 @@
 #     - option: <alternative>
 #       why: <reason>
 #   serves: [A01]
+#   reverse_cost: high | medium | low   (required in practice for delegated entries; ranks the deck's decision recap)
+#   links: [["file.py:12", "https://github.com/...#L12"]]   (optional, shown on the deck)
+#   nodes: [<map node id>]   (optional, highlighted on the deck map)
 # The file holds a top-level YAML list. Write the first entry as `- id: D01` at column 0.

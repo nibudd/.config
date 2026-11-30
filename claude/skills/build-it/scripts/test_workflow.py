@@ -251,6 +251,8 @@ def test_every_decision_status_may_serve_a_criterion(status):
         ([{"id": "D01", "status": "owner", "serves": []}], ["decisions.yaml: D01 has status 'owner'"]),
         ([{"id": "D01", "status": "agreed"}, {"id": "D01", "status": "agreed"}], ["decisions.yaml: duplicate D01"]),
         ([{"id": "D01", "status": "agreed", "serves": []}], []),
+        *[([{"id": "D01", "status": "delegated", "reverse_cost": cost}], []) for cost in workflow.REVERSE_COSTS],
+        ([{"id": "D01", "status": "delegated", "reverse_cost": "huge"}], ["decisions.yaml: D01 has reverse_cost 'huge'"]),
     ],
 )
 def test_decision_problems(decisions, expected):
@@ -305,6 +307,10 @@ def test_review_duplicate_findings():
         ({"state": "plan", "profile": "quick"}, ["state.yaml: profile is 'quick'"]),
         ({"state": "pr_review", "reviewer": "agent"}, []),
         ({"state": "plan", "reviewer": "bot"}, ["state.yaml: reviewer is 'bot'"]),
+        *[({"state": "plan", "deck": mode}, []) for mode in workflow.DECK_MODES],
+        *[({"state": "plan", "notify": level}, []) for level in workflow.NOTIFY_LEVELS],
+        ({"state": "plan", "deck": "maybe"}, ["state.yaml: deck is 'maybe'"]),
+        ({"state": "plan", "notify": "loud"}, ["state.yaml: notify is 'loud'"]),
     ],
 )
 def test_state_problems(state, expected):
@@ -377,6 +383,11 @@ def test_cli_baseline(tmp_path, repo):
         *[("tier", tier, None) for tier in workflow.TIERS],
         *[("profile", name, None) for name in workflow.PROFILES],
         *[("reviewer", name, None) for name in workflow.REVIEWERS],
+        *[("deck", mode, None) for mode in workflow.DECK_MODES],
+        *[("notify", level, None) for level in workflow.NOTIFY_LEVELS],
+        ("deck_url", "https://claude.ai/artifact/abc", None),
+        ("deck", "maybe", "deck must be one of"),
+        ("notify", "loud", "notify must be one of"),
         ("reviewer", "bot", "reviewer must be one of"),
         ("profile", "quick", "profile must be one of"),
         ("waiting_on", "Q01", None),
@@ -754,3 +765,84 @@ def test_claude_dir_is_the_repo_copy():
 
 def test_first_todo_step_ignores_non_integer_numbers():
     assert workflow.first_todo_step([Plan({"steps": [step("2a"), step(3)]})]) == 3
+
+
+def decision(id_: str, status: str = "delegated", **fields):
+    return {"id": id_, "status": status, **fields}
+
+
+@pytest.mark.parametrize(
+    ("decisions", "expected"),
+    [
+        ([], []),
+        ([decision("D01", "agreed"), decision("D02", "proposed")], []),
+        ([decision("D01", reverse_cost="low"), decision("D02", reverse_cost="high"), decision("D03", reverse_cost="medium")], ["D02", "D03", "D01"]),
+        ([decision("D01"), decision("D02", reverse_cost="low")], ["D02", "D01"]),
+        ([decision("D01", reverse_cost="high"), decision("D02", reverse_cost="high")], ["D01", "D02"]),
+        ([decision("D01", reverse_cost="high"), decision("D02", "agreed", reverse_cost="high")], ["D01"]),
+    ],
+)
+def test_ranked_decisions(decisions, expected):
+    assert [d["id"] for d in workflow.ranked_decisions(decisions)] == expected
+
+
+def test_status_slide():
+    state = {"state": "implement", "profile": "lean", "tier": "high", "kind": "feature", "step": 2, "waiting_on": None,
+             "log": [{"from": "plan", "guard": "approved", "to": "implement"}] * 10, "prs": [{"number": 7}],
+             "repos": [{"path": "/r", "branch": "b", "base": "main"}]}
+    plan = {"steps": [{"n": 1, "title": "one", "status": "done", "commit": "abc"}, {"n": 2, "title": "two"}]}
+    slide = workflow.status_slide(state, plan)
+    assert slide["steps"] == [{"n": 1, "title": "one", "status": "done", "commit": "abc"}, {"n": 2, "title": "two", "status": "todo", "commit": None}]
+    assert len(slide["log"]) == workflow.LOG_ON_STATUS
+    assert (slide["state"], slide["profile"], slide["step"], slide["task_kind"]) == ("implement", "lean", 2, "feature")
+    assert slide["repos"] == [{"path": "/r", "branch": "b"}]
+
+
+@pytest.mark.parametrize("profile_name", [None, *workflow.PROFILES])
+def test_status_slide_profile_defaults_to_full(profile_name):
+    assert workflow.status_slide({"state": "plan", "profile": profile_name}, {})["profile"] == (profile_name or "full")
+
+
+@pytest.mark.parametrize(
+    ("content", "decisions", "expected_kinds"),
+    [
+        ({}, [], ["status", "notes"]),
+        ({}, [decision("D01")], ["status", "decisions", "notes"]),
+        ({"slides": [{"kind": "trace"}, {"kind": "problem"}, {"kind": "map"}]}, [], ["problem", "map", "trace", "status", "notes"]),
+        ({"slides": [{"kind": "status", "state": "stale"}, {"kind": "notes", "x": 1}]}, [], ["status", "notes"]),
+        ({"slides": [{"kind": "extra"}, {"kind": "questions"}]}, [], ["questions", "status", "notes", "extra"]),
+    ],
+)
+def test_build_deck_orders_and_generates_slides(content, decisions, expected_kinds):
+    deck = workflow.build_deck(content, {"key": "k", "state": "plan"}, {}, decisions, "2026-11-30T00:00:00+00:00")
+    assert [s["kind"] for s in deck["slides"]] == expected_kinds
+    assert next(s for s in deck["slides"] if s["kind"] == "status")["state"] == "plan"
+    assert deck["generated_at"] == "2026-11-30T00:00:00+00:00"
+
+
+@pytest.mark.parametrize(("content", "expected"), [({}, "k"), ({"title": "PSE chain"}, "PSE chain")])
+def test_build_deck_title(content, expected):
+    assert workflow.build_deck(content, {"key": "k", "state": "plan"}, {}, [], "now")["title"] == expected
+
+
+def test_cli_deck(tmp_path, repo):
+    work = tmp_path / "work"
+    key = json.loads(bi(work, "init", "--repo", str(repo)).stdout)["key"]
+    task = work / key
+    (task / "decisions.yaml").write_text(yaml.safe_dump([decision("D01", reverse_cost="high")]))
+    (task / "deck-content.json").write_text(json.dumps({"title": "A <b> deck", "slides": [{"kind": "problem", "cards": []}]}))
+    result = bi(work, "deck", key)
+    assert result.returncode == 0, result.stderr
+    paths = json.loads(result.stdout)
+    deck = json.loads(Path(paths["data"]).read_text())
+    assert [s["kind"] for s in deck["slides"]] == ["problem", "status", "decisions", "notes"]
+    page = Path(paths["page"]).read_text()
+    assert "<title>A &lt;b&gt; deck</title>" in page and "{{TITLE}}" not in page
+
+
+def test_cli_deck_rejects_bad_content(tmp_path, repo):
+    work = tmp_path / "work"
+    key = json.loads(bi(work, "init", "--repo", str(repo)).stdout)["key"]
+    (work / key / "deck-content.json").write_text("{not json")
+    result = bi(work, "deck", key)
+    assert result.returncode == 1 and "not valid JSON" in result.stderr
