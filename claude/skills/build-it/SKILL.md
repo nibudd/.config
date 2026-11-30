@@ -130,6 +130,7 @@ Agents run in the background, so I can send you a message while one works. Do no
 1. A question about the task, the code, or a decision. Start the `explainer` agent. Give it my question verbatim and the paths of the task directory and of each repo in `repos`. Show me its answer with no changes.
 2. An idea or an instruction for the task. Add it to the inbox as an open item, and tell me in one line that the next Plan or Implement step reads it.
 3. An answer to an `ASK`. Send it to the agent that asked, as in step 3 of the loop.
+4. Separate work that is not part of this task. One dispatcher runs one task. For a small job, such as a lookup, a short script or a log check, start a background agent with `isolation: "worktree"` when it edits files, and tell me its result when it finishes. For a real task, tell me to start it with `/build-it` in a new session, and give me the command with a suggested branch name.
 
 If you cannot tell which kind it is, ask me in one line.
 
