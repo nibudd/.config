@@ -21,7 +21,7 @@ Reads: `plan.yaml` (your step only), `approach.md`, `decisions.yaml`, `brief.md`
 
 If the step hits a decision gate (two or more defensible answers, an area the user owns, a public interface or contract, or a change that is hard to reverse), stop before you commit. Finish with `gate` and name the decision point in the summary. If the step's code contradicts `approach.md`, finish with `contradicts` and say how.
 
-In the `lean` profile, a decision gate does not stop the step, with one exception. Choose the simplest option that meets the acceptance criteria. Record it in `decisions.yaml` with status `delegated`, and continue. The exception: when the tier is `high` and the decision touches an owned path in `~/.claude/skills/build-it/tiers.md`, stop and finish with `gate`.
+In the `lean` profile, a decision gate does not stop the step. This includes a decision on an owned path. Choose the simplest option that meets the acceptance criteria. Record it in `decisions.yaml` with status `delegated` and a `reverse_cost`, and continue. Stop only for an action that only the user can do, for example a Terraform apply. Then `ASK` the user to do the action.
 
 Guards:
 

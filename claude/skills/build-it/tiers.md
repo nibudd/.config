@@ -35,5 +35,5 @@ What each tier changes:
 | `plan-critic` and plan gate | skipped | yes | yes |
 | `diff-critic` | once, default effort | once, default effort | two critics on two different models other than yours, high effort |
 | Review gate | folded into the wrap | its own stop | its own stop |
-| Steps on owned paths | — | — | each one is a decision gate |
+| Steps on owned paths | — | — | each one is a decision gate, except in the `lean` profile |
 

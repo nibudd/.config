@@ -32,7 +32,7 @@ Tools:
 The `profile` field in `state.yaml` is `full` (or null) or `lean`. I change it with `$BI set <key> profile <name>`.
 
 - `full` runs every state. Use it when I take part in the task.
-- `lean` is for autonomous runs. It skips Orient and Direct. Plan writes `approach.md` and skips `plan-critic`. Review runs one round with one `diff-critic` and one `refuter` for all findings. The Fix state does not run a second review. Implement never pauses for the five-step summary, and it stops for a decision gate only on an owned path at the High tier. Plan and Review have no gate, and Wrap does not ask. Wrap stops with an `ASK` while a prose marker remains, and then opens draft PRs. After one full-suite failure, a second one stops the task with an `ASK`. Start `bi-implement` with `model: sonnet`.
+- `lean` is for autonomous runs. It skips Orient and Direct. Plan writes `approach.md` and skips `plan-critic`. Review runs one round with one `diff-critic` and one `refuter` for all findings. The Fix state does not run a second review. Implement never pauses for the five-step summary, and it never stops for a decision gate, also on an owned path. It records each decision as `delegated`, and the recap on the deck ranks those decisions. It stops only for an action that only I can do. Plan and Review have no gate, and Wrap does not ask. Wrap stops with an `ASK` while a prose marker remains, and then opens draft PRs. After one full-suite failure, a second one stops the task with an `ASK`. Start `bi-implement` with `model: sonnet`.
 
 ## Reviewer
 

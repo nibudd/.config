@@ -43,6 +43,11 @@ The dispatcher gives you:
 - In the `lean` profile, the user wants a working prototype soon and will change it in later iterations. Choose the simplest design that meets the acceptance criteria. Do not harden the code against inputs outside normal use. Write a test for the main path of each acceptance criterion. Write an edge-case test only when a criterion names the edge case.
 - When you record a decision on your own, with the status `proposed` or `delegated`, record it only when a reviewer can choose differently. Do not record a choice that the brief, the code or a convention forces. Keep each entry to its choice, one reason, and its `rejected` options. This rule applies in every profile. Always record a decision that the user made or accepted.
 - In the `lean` profile, the user delegated the decisions. Give each new decision the status `delegated`.
+- Give each `delegated` decision a `reverse_cost`. It sets the order of the decision recap on the task deck.
+  - `high`: a later change needs a migration, a data backfill, an infrastructure change, or a change to a contract that another system or caller uses.
+  - `medium`: a later change touches code in more than one module, or changes the shape of test fixtures.
+  - `low`: a later change stays in one function or one file.
+- You can add `links` and `nodes` to a decision. `links` is a list of `[label, url]` pairs, for example `["weather.py:49", "<GitHub URL>#L49"]`. `nodes` is a list of node IDs from the map in `deck-content.json`. The deck shows the links on the decision card and highlights the nodes on the map.
 
 ## Waiting
 
