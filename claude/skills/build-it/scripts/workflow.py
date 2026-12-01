@@ -394,7 +394,7 @@ class Plan(TaskFile):
                 found.append(f"{name} has baseline {s.get('baseline')!r}")
             if s.get("status", "todo") not in STEP_STATUSES:
                 found.append(f"{name} has status {s.get('status')!r}")
-            elif s.get("status") == "done" and not s.get("commit"):
+            elif s.get("status") == "done" and not s.get("commit") and not s.get("no_commit"):
                 found.append(f"{name} is done but records no commit")
         return found
 

@@ -146,7 +146,7 @@ def cmd_validate(args: argparse.Namespace) -> int:
 
 def commit_files(commit: str, repos: list[dict[str, Any]]) -> list[str] | None:
     for repo in repos:
-        shown = subprocess.run(["git", "-C", repo["path"], "show", "--name-only", "--format=", commit], capture_output=True, text=True)
+        shown = subprocess.run(["git", "-C", repo["path"], "show", "--name-only", "--format=", str(commit)], capture_output=True, text=True)
         if shown.returncode == 0:
             return shown.stdout.split()
     return None
@@ -156,7 +156,10 @@ def scope_problems(state: dict[str, Any], plan: Plan, guard: str) -> list[str]:
     n = state.get("step")
     if state.get("state") != "implement" or guard not in ("next_step", "done") or n is None:
         return []
-    commit = plan.step(n)["commit"]
+    step = plan.step(n)
+    commit = step.get("commit") if step else None
+    if not commit or step.get("no_commit") or step.get("status") != "done":
+        return []
     changed = commit_files(commit, state.get("repos", []))
     if changed is None:
         return [f"plan.yaml: step {n} commit {commit} is in none of the repos in state.yaml"]
@@ -177,8 +180,7 @@ def cmd_transition(args: argparse.Namespace) -> int:
         return 1
     plan = next(f for f in files if isinstance(f, workflow.Plan))
     problems = workflow.validate(files) + workflow.exit_problems(files, state, guard)
-    if not problems:
-        problems = scope_problems(state, plan, guard)
+    problems += scope_problems(state, plan, guard)
     if problems:
         print("Fix these before the transition:\n" + "\n".join(problems), file=sys.stderr)
         return 1

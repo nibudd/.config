@@ -832,6 +832,7 @@ def test_implement_needs_its_step_done(state, guard, steps, expected):
     [
         ({"status": "done", "commit": "abc"}, []),
         ({"status": "done"}, ["plan.yaml: step 1 is done but records no commit"]),
+        ({"status": "done", "no_commit": "live GitHub step"}, []),
         ({"status": "started"}, ["plan.yaml: step 1 has status 'started'"]),
     ],
 )
@@ -888,6 +889,37 @@ def test_cli_refuses_an_unlisted_changed_file(tmp_path, repo):
     assert unknown.returncode == 1 and "other.py" in unknown.stderr
     (task / "plan.yaml").write_text(yaml.safe_dump({"steps": [step(1, files=["wanted.py"], status="done", commit="0" * 40, scope_edits=[])]}))
     assert "0" * 40 in bi(work, "transition", key, "finished").stderr
+
+
+def prepare_implement(tmp_path, repo):
+    work = tmp_path / "work"
+    key = json.loads(bi(work, "init", "--repo", str(repo)).stdout)["key"]
+    task = work / key
+    (task / "brief.md").write_text(BRIEF)
+    state = yaml.safe_load((task / "state.yaml").read_text())
+    (task / "state.yaml").write_text(yaml.safe_dump({**state, "state": "implement", "step": 1}))
+    return work, key, task
+
+
+def test_cli_finishes_a_step_with_no_commit(tmp_path, repo):
+    work, key, task = prepare_implement(tmp_path, repo)
+    (task / "plan.yaml").write_text(yaml.safe_dump({"steps": [step(1, status="done", no_commit="live GitHub step", scope_edits=[])]}))
+    assert json.loads(bi(work, "transition", key, "finished").stdout)["guard"] == "done"
+
+
+def test_cli_refuses_an_all_digit_commit_without_a_traceback(tmp_path, repo):
+    work, key, task = prepare_implement(tmp_path, repo)
+    (task / "plan.yaml").write_text(yaml.safe_dump({"steps": [step(1, status="done", commit=1234567, scope_edits=[])]}))
+    refused = bi(work, "transition", key, "finished")
+    assert refused.returncode == 1 and "1234567" in refused.stderr and "Traceback" not in refused.stderr
+
+
+def test_cli_reports_a_missing_scope_edits_and_an_unlisted_file_together(tmp_path, repo):
+    work, key, task = prepare_implement(tmp_path, repo)
+    commit = commit_file(repo, "other.py")
+    (task / "plan.yaml").write_text(yaml.safe_dump({"steps": [step(1, files=["wanted.py"], status="done", commit=commit)]}))
+    refused = bi(work, "transition", key, "finished")
+    assert "no scope_edits" in refused.stderr and "other.py" in refused.stderr
 
 
 def test_cli_tracks_the_implement_step(tmp_path, repo):
