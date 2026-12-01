@@ -311,6 +311,8 @@ def test_review_duplicate_findings():
         ({"state": "plan", "profile": "quick"}, ["state.yaml: profile is 'quick'"]),
         ({"state": "pr_review", "reviewer": "agent"}, []),
         ({"state": "plan", "reviewer": "bot"}, ["state.yaml: reviewer is 'bot'"]),
+        *[({"state": "plan", "landing": name}, []) for name in workflow.LANDINGS],
+        ({"state": "plan", "landing": "ship"}, ["state.yaml: landing is 'ship'"]),
         *[({"state": "plan", "deck": mode}, []) for mode in workflow.DECK_MODES],
         *[({"state": "plan", "notify": level}, []) for level in workflow.NOTIFY_LEVELS],
         ({"state": "plan", "deck": "maybe"}, ["state.yaml: deck is 'maybe'"]),
@@ -393,6 +395,8 @@ def test_cli_baseline(tmp_path, repo):
         ("deck", "maybe", "deck must be one of"),
         ("notify", "loud", "notify must be one of"),
         ("reviewer", "bot", "reviewer must be one of"),
+        *[("landing", name, None) for name in workflow.LANDINGS],
+        ("landing", "ship", "landing must be one of"),
         ("profile", "quick", "profile must be one of"),
         ("waiting_on", "Q01", None),
         ("waiting_on", None, None),
@@ -453,6 +457,20 @@ def test_cli_init_sets_the_profile(tmp_path, repo):
     key = json.loads(bi(work, "init", "--repo", str(repo), "--profile", "lean").stdout)["key"]
     assert yaml.safe_load((work / key / "state.yaml").read_text())["profile"] == "lean"
     assert json.loads(bi(work, "transition", key, "finished").stdout)["state"] == "plan"
+
+
+@pytest.mark.parametrize(
+    ("profile_file", "expected"),
+    [(None, None), ({"owned_paths": ["x"]}, None), ({"landing": "local"}, "local")],
+)
+def test_cli_init_copies_the_landing(tmp_path, repo, profile_file, expected):
+    if profile_file is not None:
+        (repo / ".claude").mkdir()
+        (repo / ".claude" / "repo-profile.local.json").write_text(json.dumps(profile_file))
+    work = tmp_path / "work"
+    key = json.loads(bi(work, "init", "--repo", str(repo)).stdout)["key"]
+    state = yaml.safe_load((work / key / "state.yaml").read_text())
+    assert "landing" in state and state["landing"] == expected
 
 
 def test_cli_set(tmp_path, repo):
@@ -618,7 +636,7 @@ def init_worktree_with_ignored(tmp_path: Path, paths: list[str], fifo: str | Non
     (repo / ".gitignore").write_text("*\n")
     for relative in paths:
         (repo / relative).parent.mkdir(parents=True, exist_ok=True)
-        (repo / relative).write_text("x\n")
+        (repo / relative).write_text("{}\n")
     if fifo:
         (repo / fifo).parent.mkdir(parents=True, exist_ok=True)
         os.mkfifo(repo / fifo)

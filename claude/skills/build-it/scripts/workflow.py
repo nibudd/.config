@@ -26,6 +26,7 @@ KINDS = ("feature", "bug", "recovery", "foundation")
 TIERS = ("low", "standard", "high")
 PROFILES = ("full", "lean")
 REVIEWERS = ("human", "agent")
+LANDINGS = ("local", "pr")
 DECISION_STATUSES = ("agreed", "proposed", "delegated")
 QUESTION_STATUSES = ("open", "resolved", "accepted")
 CHECK_KINDS = ("command", "new_test", "planned", "none")
@@ -43,6 +44,7 @@ SETTABLE = {
     "tier": TIERS,
     "profile": PROFILES,
     "reviewer": REVIEWERS,
+    "landing": LANDINGS,
     "waiting_on": None,
     "deck": DECK_MODES,
     "notify": NOTIFY_LEVELS,
@@ -440,6 +442,7 @@ class State(TaskFile):
             ("tier", (None, *TIERS)),
             ("profile", (None, *PROFILES)),
             ("reviewer", (None, *REVIEWERS)),
+            ("landing", (None, *LANDINGS)),
             ("deck", (None, *DECK_MODES)),
             ("notify", (None, *NOTIFY_LEVELS)),
         ):

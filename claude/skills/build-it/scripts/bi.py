@@ -112,10 +112,15 @@ def cmd_init(args: argparse.Namespace) -> int:
             shutil.copyfile(template, target)
     existing = {k: v for k, v in read_yaml(directory / "state.yaml", {}).items() if v is not None}
     state = {**read_yaml(TEMPLATES / "state.yaml", {}), **existing}
-    state.update(key=key, kind=args.kind, profile=args.profile, reviewer=args.reviewer, repos=[*[r for r in state.get("repos", []) if r != here], here])
+    state.update(key=key, kind=args.kind, profile=args.profile, reviewer=args.reviewer, landing=repo_landing(repo), repos=[*[r for r in state.get("repos", []) if r != here], here])
     write_yaml(directory / "state.yaml", state)
     print(json.dumps({"key": key, "dir": str(directory)}))
     return 0
+
+
+def repo_landing(repo: Path) -> str | None:
+    profile = repo / ".claude" / "repo-profile.local.json"
+    return json.loads(profile.read_text()).get("landing") if profile.exists() else None
 
 
 def copy_ignored_files(repo: Path, worktree: Path) -> None:
