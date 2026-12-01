@@ -554,24 +554,49 @@ def test_cli_init_works_in_a_new_worktree(tmp_path, ticket, expected_key):
     state = yaml.safe_load((work / key / "state.yaml").read_text())
     assert state["repos"] == [{"path": str(worktree.resolve()), "branch": "PROG-2/export", "base": "main"}]
     assert json.loads((worktree / ".claude" / "repo-profile.local.json").read_text()) == {"owned_paths": ["db/**"]}
-    assert (worktree / ".env").read_text() == "TOKEN=x\n"
-    assert (worktree / "config" / "local" / "dev.toml").exists()
     assert not (worktree / ".venv").exists() and not (worktree / "node_modules").exists()
 
 
-@pytest.mark.parametrize(
-    ("ignored", "expected"),
-    [
-        ([".env", ".claude/"], [".env", ".claude"]),
-        (["config/local/"], ["config/local"]),
-        (["node_modules/", ".venv/", "venv/", "web/node_modules/"], []),
-        (["src/pkg/__pycache__/", ".pytest_cache/", "dist/", "src/app.egg-info/"], []),
-        (["infra/.terraform/", "infra/terraform.tfvars"], ["infra/terraform.tfvars"]),
-        ([""], []),
-    ],
-)
-def test_worktree_copies_skip_what_tools_rebuild(ignored, expected):
-    assert workflow.worktree_copies(ignored) == expected
+COPIED = [".claude/settings.local.json", ".claude/repo-profile.local.json", "tools/.claude/settings.local.json"]
+SKIPPED = [
+    "1Password/data.json",
+    "gcloud/credentials.db",
+    "gh/hosts.yml",
+    "op/config",
+    ".env",
+    "config/local/dev.toml",
+    "node_modules/x/index.js",
+]
+
+
+def init_worktree_with_ignored(tmp_path: Path, paths: list[str], fifo: str | None = None):
+    repo = tmp_path / "platform"
+    subprocess.run(["git", "init", "-q", "-b", "main", str(repo)], check=True)
+    (repo / ".gitignore").write_text("*\n")
+    for relative in paths:
+        (repo / relative).parent.mkdir(parents=True, exist_ok=True)
+        (repo / relative).write_text("x\n")
+    if fifo:
+        (repo / fifo).parent.mkdir(parents=True, exist_ok=True)
+        os.mkfifo(repo / fifo)
+    subprocess.run(["git", "-C", str(repo), "add", "-f", ".gitignore"], check=True)
+    commit_once(repo)
+    init = bi(tmp_path / "work", "init", "--repo", str(repo), "--worktree", "feature")
+    return init, tmp_path / "platform-worktrees" / "feature"
+
+
+@pytest.mark.parametrize("ignored", [*COPIED, *SKIPPED])
+def test_cli_init_copies_only_local_claude_files(tmp_path, ignored):
+    init, worktree = init_worktree_with_ignored(tmp_path, [ignored])
+    assert init.returncode == 0, init.stderr
+    assert (worktree / ignored).exists() == (ignored in COPIED)
+
+
+def test_cli_init_skips_special_files(tmp_path):
+    init, worktree = init_worktree_with_ignored(tmp_path, [".claude/settings.local.json"], fifo="1Password/agent.sock")
+    assert init.returncode == 0, init.stderr
+    assert (worktree / ".claude" / "settings.local.json").exists()
+    assert not (worktree / "1Password").exists()
 
 
 def test_cli_init_works_in_a_worktree_from_a_detached_head(tmp_path, repo):

@@ -119,14 +119,12 @@ def cmd_init(args: argparse.Namespace) -> int:
 
 
 def copy_ignored_files(repo: Path, worktree: Path) -> None:
-    ignored = git(repo, "ls-files", "--others", "--ignored", "--exclude-standard", "--directory").splitlines()
-    for relative in workflow.worktree_copies(ignored):
-        source, target = repo / relative, worktree / relative
+    pathspecs = [f":(glob){pattern}" for pattern in workflow.WORKTREE_COPY_PATTERNS]
+    ignored = git(repo, "ls-files", "--others", "--ignored", "--exclude-standard", "--", *pathspecs).splitlines()
+    for relative in ignored:
+        target = worktree / relative
         target.parent.mkdir(parents=True, exist_ok=True)
-        if source.is_dir():
-            shutil.copytree(source, target, symlinks=True, dirs_exist_ok=True)
-        else:
-            shutil.copy2(source, target, follow_symlinks=False)
+        shutil.copy2(repo / relative, target, follow_symlinks=False)
 
 
 def cmd_next_id(args: argparse.Namespace) -> int:
