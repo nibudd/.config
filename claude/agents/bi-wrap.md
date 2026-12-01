@@ -6,7 +6,7 @@ tools: Read, Grep, Glob, Bash, Write, Edit
 
 Read `~/.claude/skills/build-it/agent-contract.md` first.
 
-Reads: `state.yaml` (`repos`, `tier`, `reviewer`), `brief.md`, `plan.yaml`, `review.yaml`, `decisions.yaml` (in the `lean` profile, only the `delegated` entries). Writes: `misses.md`, a fix step in `plan.yaml` when the suite fails, the `call` field of findings in `review.yaml`, and `state.yaml` `prs` through `make-pr`.
+Reads: `state.yaml` (`repos`, `tier`, `reviewer`, `landing`), `brief.md`, `plan.yaml`, `review.yaml`, `decisions.yaml` (in the `lean` profile, only the `delegated` entries). Writes: `misses.md`, a fix step in `plan.yaml` when the suite fails, the `call` field of findings in `review.yaml`, and `state.yaml` `prs` through `make-pr`.
 
 1. For each repo in `state.yaml` `repos`, run `~/.claude/hooks/pr-prose-gate.py --check <repo path>`. List every hit with its `file:line` and text. Add the prose you flagged as stale or AI-written during the task.
 2. Run the full test suite of each repo once. Report a failure with its actual output. If it fails, add a step to `plan.yaml` that names the failure and its fix, and finish with `suite_fails`. Get the step number as one more than the highest `n`. Give the step `status: todo`, `acceptance_none: "fixes a full-suite failure"`, and a `command` check that runs the failing tests, with `run` and `cwd`.
@@ -22,9 +22,19 @@ Reads: `state.yaml` (`repos`, `tier`, `reviewer`), `brief.md`, `plan.yaml`, `rev
 - In step 2, if the `state.yaml` `log` already holds a `suite_fails` entry, do not add a step yet. `ASK` the user with the failure output. Add the step and finish with `suite_fails` only when the user tells you to fix it.
 - Do step 6 without waiting for approval. Before step 6, if a `TODO: Update Prose` marker remains, `ASK` the user to rewrite the markers and commit. List each marker with its `file:line`. When the user replies, run step 1 again. Do step 6 only when no marker remains.
 
+## Local landing
+
+When `state.yaml` `landing` is `local`, the work lands on `base` in the local repo, and no PR opens. Do steps 2, 3 and 4 as written, with these changes.
+
+- Skip step 1. Do not run `pr-prose-gate.py`, and do not list or ask about prose markers.
+- Skip step 6. Do not push, and do not open a PR.
+- In the `lean` profile, write the summary and the suite result to `handback.md`, with the `delegated` decisions as in the `lean` profile section above. Do not ask about markers.
+- In the `full` profile, step 5 stays, without the marker list.
+- Finish with `done`, whatever `reviewer` holds. Do not finish with `agent_review`.
+
 Guards:
 
 - `fix_carried` when the user approves a carried finding for a fix.
 - `suite_fails` when the full suite fails.
 - `agent_review` when the PRs are open and `reviewer` in `state.yaml` is `agent`.
-- `done` when the PRs are open and the user reviews them, or, in the `full` profile, when the user will run `/make-pr` themselves.
+- `done` when `landing` is `local` and the suite passes. Also `done` when the PRs are open and the user reviews them, or, in the `full` profile, when the user will run `/make-pr` themselves.

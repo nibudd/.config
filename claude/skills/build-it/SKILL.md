@@ -41,6 +41,22 @@ The `reviewer` field in `state.yaml` is `human` (or null) or `agent`. It is inde
 - `human`: the task ends after Wrap opens the PRs. I review them.
 - `agent`: after Wrap opens the PRs, the task goes to `pr_review` and, if a finding survives, to `pr_fix`. These states review the PRs at the full strength of the tier and post the findings as a comment on each PR. They fix each finding on the branch of its PR, rebase the later PRs of a stack, and force-push with a lease. The PRs stay drafts, and I mark them ready.
 
+## Landing
+
+The `landing` field in `state.yaml` is `pr` (or null) or `local`. It is independent of the profile and the reviewer. `bi.py init` copies it from `.claude/repo-profile.local.json` in the repo top level. I change it with `$BI set <key> landing <name>`.
+
+- `pr`: Wrap opens draft PRs.
+- `local`: Wrap runs the suite and writes the summary. It does not run the prose gate, push, or open a PR. The task ends at Wrap, whatever `reviewer` holds. In the `lean` profile, this replaces the Wrap behaviour in the profile text above.
+
+After `bi-wrap` finishes with `done` and `landing` is `local`, fast-forward `base` to the task branch of each `repos` entry:
+
+1. Run `git -C <repo path> worktree list --porcelain` and find the worktree that has `base` checked out.
+2. If one has it, run `git -C <that worktree> merge --ff-only <branch>`.
+3. If none has it, run `git -C <repo path> fetch . <branch>:<base>`.
+4. Tell me the new commit of `base`.
+
+If a fast-forward fails, tell me the error. Do not merge, rebase, or force it.
+
 `bi.py` refuses the transitions that a profile does not have, so a lean task cannot go to Orient or Direct.
 
 ## Involvement options
