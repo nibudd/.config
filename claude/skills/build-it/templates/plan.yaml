@@ -9,6 +9,7 @@
 #   check: {kind: command, run: "<command>", cwd: "<repo path>"}
 #   baseline: null
 #   live_write: {system: "<live external system>", writes: "<what the step writes>"}   # only for a step that writes to a live system
+#   scope_edits: []   # required before the step exits; one {file: <repo-relative path>, decision: D<n>} entry per edit outside the step's files or title
 #   gate: false
 #   status: todo
 #   commit: null

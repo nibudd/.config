@@ -279,12 +279,19 @@ def test_decision_problems(decisions, expected):
         ([step(live_write={"writes": "a comment"})], ["plan.yaml: step 1 has a live_write mark with no system/writes"]),
         ([step(live_write={})], ["plan.yaml: step 1 has a live_write mark with no system/writes"]),
         ([step(baseline="green")], ["plan.yaml: step 1 has baseline 'green'"]),
+        ([step(scope_edits=[])], []),
+        ([step(scope_edits=[{"file": "a.py", "decision": "D07"}])], ["plan.yaml: step 1 scope_edits cites unknown D07"]),
         ([step(1), step(1)], ["plan.yaml step: duplicate 1"]),
         ([step("2a")], ["plan.yaml: step 2a has a step number that is not an integer"]),
     ],
 )
 def test_plan_problems(steps, expected):
     assert workflow.validate([Brief(BRIEF), Plan({"steps": steps})]) == expected
+
+
+def test_scope_edit_may_cite_a_known_decision():
+    plan = Plan({"steps": [step(scope_edits=[{"file": "a.py", "decision": "D01"}])]})
+    assert workflow.validate([Brief(BRIEF), Decisions([decision("D01")]), plan]) == []
 
 
 def test_review_duplicate_findings():
@@ -441,7 +448,7 @@ def test_cli_records_the_live_write_stop(tmp_path, repo, profile_name):
     seen = [(first["step"], first["live_write"])]
     for n in (1, 2, 3):
         plan = yaml.safe_load((task / "plan.yaml").read_text())
-        plan["steps"][n - 1].update(status="done", commit="abc")
+        plan["steps"][n - 1].update(status="done", commit="abc", scope_edits=[])
         (task / "plan.yaml").write_text(yaml.safe_dump(plan))
         result = bi(work, "transition", key, "finished")
         assert result.returncode == 0, result.stderr
@@ -806,7 +813,9 @@ def test_first_todo_step(steps, expected):
 @pytest.mark.parametrize(
     ("state", "guard", "steps", "expected"),
     [
-        ({"state": "implement", "step": 1}, "next_step", [step(1, status="done", commit="abc"), step(2)], []),
+        ({"state": "implement", "step": 1}, "next_step", [step(1, status="done", commit="abc", scope_edits=[]), step(2)], []),
+        ({"state": "implement", "step": 1}, "next_step", [step(1, status="done", commit="abc"), step(2)], ["plan.yaml: step 1 has no scope_edits; list each edit outside its scope, or write []"]),
+        ({"state": "implement", "step": 2}, "done", [step(1, status="done", commit="a"), step(2, status="done", commit="b")], ["plan.yaml: step 2 has no scope_edits; list each edit outside its scope, or write []"]),
         ({"state": "implement", "step": 1}, "next_step", [step(1), step(2)], ["plan.yaml: step 1 is not marked done; set its status and commit"]),
         ({"state": "implement", "step": 2}, "done", [step(1, status="done", commit="a"), step(2)], ["plan.yaml: step 2 is not marked done; set its status and commit"]),
         ({"state": "implement", "step": 1}, "gate", [step(1)], []),
@@ -843,11 +852,11 @@ def test_cli_tracks_the_implement_step(tmp_path, repo):
     assert (entered["state"], entered["step"]) == ("implement", 1)
     assert "step 1 is not marked done" in bi(work, "transition", key, "finished").stderr
 
-    (task / "plan.yaml").write_text(yaml.safe_dump({"steps": [step(1, status="done", commit="a1"), step(2)]}))
+    (task / "plan.yaml").write_text(yaml.safe_dump({"steps": [step(1, status="done", commit="a1", scope_edits=[]), step(2)]}))
     moved = json.loads(bi(work, "transition", key, "finished").stdout)
     assert (moved["guard"], moved["step"]) == ("next_step", 2)
 
-    (task / "plan.yaml").write_text(yaml.safe_dump({"steps": [step(1, status="done", commit="a1"), step(2, status="done", commit="b2")]}))
+    (task / "plan.yaml").write_text(yaml.safe_dump({"steps": [step(1, status="done", commit="a1"), step(2, status="done", commit="b2", scope_edits=[])]}))
     finished = json.loads(bi(work, "transition", key, "finished").stdout)
     assert (finished["guard"], finished["state"], finished["step"]) == ("done", "review", None)
 

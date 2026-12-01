@@ -379,6 +379,7 @@ class Plan(TaskFile):
             found += [f"{name} cites unknown {a}" for a in cited if a not in known]
             found += [f"{name} cites open question {a}" for a in cited if questions.get(a) == "open"]
             found += [f"{name} cites unknown {d}" for d in s.get("decisions", []) if d not in known]
+            found += [f"{name} scope_edits cites unknown {e.get('decision')}" for e in s.get("scope_edits") or [] if e.get("decision") not in known]
             check = s.get("check", {})
             if check.get("kind") not in CHECK_KINDS:
                 found.append(f"{name} has check kind {check.get('kind')!r}")
@@ -409,6 +410,8 @@ class Plan(TaskFile):
             return [f"plan.yaml: step {state['step']} is missing; restore it or ask the user"]
         if step.get("status") != "done":
             return [f"plan.yaml: step {state['step']} is not marked done; set its status and commit"]
+        if "scope_edits" not in step:
+            return [f"plan.yaml: step {state['step']} has no scope_edits; list each edit outside its scope, or write []"]
         return []
 
 
