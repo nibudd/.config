@@ -48,7 +48,7 @@ The `landing` field in `state.yaml` is `pr` (or null) or `local`. It is independ
 - `pr`: Wrap opens draft PRs.
 - `local`: Wrap runs the suite and writes the summary. It does not run the prose gate, push, or open a PR. The task ends at Wrap, whatever `reviewer` holds. In the `lean` profile, this replaces the Wrap behaviour in the profile text above.
 
-After `bi-wrap` finishes with `done` and `landing` is `local`, fast-forward `base` to the task branch of each `repos` entry:
+After `bi-wrap` finishes with `done` and `landing` is `local`, fast-forward `base` to the task branch of each `repos` entry that has a `base`. An entry without a `base` came from an init without `--worktree`: its work is already on its own branch, so skip it and tell me that nothing needed landing.
 
 1. Run `git -C <repo path> worktree list --porcelain` and find the worktree that has `base` checked out.
 2. If one has it, run `git -C <that worktree> merge --ff-only <branch>`.
