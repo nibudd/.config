@@ -8,6 +8,7 @@
 #   decisions: [D01]
 #   check: {kind: command, run: "<command>", cwd: "<repo path>"}
 #   baseline: null
+#   live_write: {system: "<live external system>", writes: "<what the step writes>"}   # only for a step that writes to a live system
 #   gate: false
 #   status: todo
 #   commit: null

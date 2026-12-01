@@ -374,6 +374,9 @@ class Plan(TaskFile):
                 found.append(f"{name} has a {check['kind']} check with no run command")
             elif check.get("kind") == "none" and not check.get("reason"):
                 found.append(f"{name} has check kind 'none' with no reason")
+            mark = s.get("live_write")
+            if mark is not None and not (mark.get("system") and mark.get("writes")):
+                found.append(f"{name} has a live_write mark with no system/writes")
             if s.get("baseline") not in (None, *BASELINES):
                 found.append(f"{name} has baseline {s.get('baseline')!r}")
             if s.get("status", "todo") not in STEP_STATUSES:
