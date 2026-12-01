@@ -357,7 +357,7 @@ def test_cli_round_trip(tmp_path, repo):
     assert open_question.returncode == 1 and "Q01 is still open" in open_question.stderr
     (task / "brief.md").write_text(BRIEF.replace("Q01 [open]", "Q01 [resolved]"))
     moved = bi(work, "transition", key, "finished")
-    assert json.loads(moved.stdout) == {"guard": "ready", "state": "orient", "return_to": None, "step": None, "summarize": False}
+    assert json.loads(moved.stdout) == {"guard": "ready", "state": "orient", "return_to": None, "step": None, "live_write": None, "summarize": False}
     (task / "brief.md").write_text(BRIEF)
     state = yaml.safe_load((task / "state.yaml").read_text())
     assert state["repos"] == [{"path": str(repo.resolve()), "branch": "PROG-1013/port-metrics"}]
@@ -407,6 +407,45 @@ def test_set_field(name, value, error):
             workflow.set_field({"state": "plan"}, name, value)
     else:
         assert workflow.set_field({"state": "plan"}, name, value)[name] == value
+
+
+MARK = {"system": "GitHub", "writes": "label changes"}
+
+
+@pytest.mark.parametrize("profile_name", [None, "full", "lean"])
+@pytest.mark.parametrize("marked", [True, False])
+def test_live_write_stop(profile_name, marked):
+    plan = {"steps": [step(1), step(2, title="Relabel", **({"live_write": MARK} if marked else {}))]}
+    result = workflow.live_write_stop({"profile": profile_name}, plan, 2)
+    expected = {"n": 2, "title": "Relabel", **MARK} if marked and profile_name == "lean" else None
+    assert result == expected
+    assert workflow.live_write_stop({"profile": profile_name}, plan, 1) is None
+    assert workflow.live_write_stop({"profile": profile_name}, plan, None) is None
+
+
+@pytest.mark.parametrize("profile_name", ["full", "lean"])
+def test_cli_records_the_live_write_stop(tmp_path, repo, profile_name):
+    work = tmp_path / "work"
+    key = json.loads(bi(work, "init", "--repo", str(repo), "--profile", profile_name).stdout)["key"]
+    task = work / key
+    steps = [step(n, title=f"Step {n}", **({"live_write": MARK} if n == 2 else {})) for n in (1, 2, 3)]
+    (task / "plan.yaml").write_text(yaml.safe_dump({"steps": steps}))
+    state = yaml.safe_load((task / "state.yaml").read_text())
+    (task / "state.yaml").write_text(yaml.safe_dump({**state, "state": "plan"}))
+    (task / "brief.md").write_text(BRIEF.replace("Q01 [open]", "Q01 [resolved]"))
+    first = json.loads(bi(work, "transition", key, "approved").stdout)
+    seen = [(first["step"], first["live_write"])]
+    for n in (1, 2, 3):
+        plan = yaml.safe_load((task / "plan.yaml").read_text())
+        plan["steps"][n - 1].update(status="done", commit="abc")
+        (task / "plan.yaml").write_text(yaml.safe_dump(plan))
+        result = bi(work, "transition", key, "finished")
+        assert result.returncode == 0, result.stderr
+        out = json.loads(result.stdout)
+        seen.append((out["step"], out["live_write"]))
+    expected = {"n": 2, "title": "Step 2", **MARK} if profile_name == "lean" else None
+    assert seen == [(1, None), (2, expected), (3, None), (None, None)]
+    assert yaml.safe_load((task / "state.yaml").read_text())["live_write"] is None
 
 
 def test_cli_init_sets_the_profile(tmp_path, repo):

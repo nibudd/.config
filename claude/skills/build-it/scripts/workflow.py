@@ -215,6 +215,16 @@ def first_todo_step(files: Iterable[TaskFile]) -> int | None:
     return min(steps) if steps else None
 
 
+def live_write_stop(state: dict[str, Any], plan: dict[str, Any], step: int | None) -> dict[str, Any] | None:
+    if profile(state) != "lean":
+        return None
+    for s in plan.get("steps") or []:
+        mark = s.get("live_write")
+        if s.get("n") == step and mark:
+            return {"n": step, "title": s.get("title"), "system": mark.get("system"), "writes": mark.get("writes")}
+    return None
+
+
 def transition(state: dict[str, Any], guard: str) -> Transition:
     current = state["state"]
     table = PROFILE_TRANSITIONS[profile(state)]

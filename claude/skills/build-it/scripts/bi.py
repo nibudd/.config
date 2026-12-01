@@ -160,9 +160,11 @@ def cmd_transition(args: argparse.Namespace) -> int:
     except TransitionError as error:
         print(error, file=sys.stderr)
         return 1
-    new = {**result.state, "step": workflow.first_todo_step(files) if result.state["state"] == "implement" else None}
+    step = workflow.first_todo_step(files) if result.state["state"] == "implement" else None
+    plan = next(f.data for f in files if isinstance(f, workflow.Plan))
+    new = {**result.state, "step": step, "live_write": workflow.live_write_stop(result.state, plan, step)}
     write_yaml(directory / "state.yaml", new)
-    print(json.dumps({"guard": guard, "state": new["state"], "return_to": workflow.return_to(new), "step": new["step"], "summarize": result.summarize}))
+    print(json.dumps({"guard": guard, "state": new["state"], "return_to": workflow.return_to(new), "step": new["step"], "live_write": new["live_write"], "summarize": result.summarize}))
     return 0
 
 
