@@ -25,7 +25,7 @@ In the `lean` profile, a decision gate does not stop the step. This includes a d
 
 Guards:
 
-- `finished` when the step is committed and marked done. `bi.py` starts the next step or moves to Review. It refuses `finished` until your step has `status: done` and a `commit`.
+- `finished` when the step is committed and marked done. `bi.py` starts the next step or moves to Review. It refuses `finished` until your step has `status: done`, a `commit` or a `no_commit` reason, and a `scope_edits` list.
 - `gate` when the step hits a decision gate.
 - `contradicts` when the code contradicts `approach.md`. In the `lean` profile, the task goes back to Plan.
 
