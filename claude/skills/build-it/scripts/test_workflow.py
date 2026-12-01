@@ -720,21 +720,28 @@ def test_agent_pr_review_runs_in_every_profile(profile, source, guard, expected)
     assert workflow.transition({"state": source, "profile": profile}, guard).state["state"] == expected
 
 
+LOCAL_MSG = "state.yaml: landing is local, so no PR is open for an agent to review; use 'done'"
+
+
 @pytest.mark.parametrize(
-    ("reviewer", "prs", "guard", "expected"),
+    ("reviewer", "prs", "landing", "guard", "expected"),
     [
-        (None, [], "done", []),
-        ("human", [{"number": 1}], "done", []),
-        ("agent", [], "done", ["state.yaml: reviewer is agent; open the PRs and use 'agent_review', or set reviewer to human"]),
-        ("agent", [{"number": 1}], "done", ["state.yaml: reviewer is agent; open the PRs and use 'agent_review', or set reviewer to human"]),
-        ("agent", [{"number": 1}], "agent_review", []),
-        ("human", [{"number": 1}], "agent_review", ["state.yaml: reviewer is not agent; use 'done'"]),
-        (None, [{"number": 1}], "agent_review", ["state.yaml: reviewer is not agent; use 'done'"]),
-        ("agent", [], "agent_review", ["state.yaml: no PR is open, so an agent cannot review it; use 'done'"]),
+        (None, [], None, "done", []),
+        ("human", [{"number": 1}], None, "done", []),
+        ("agent", [], None, "done", ["state.yaml: reviewer is agent; open the PRs and use 'agent_review', or set reviewer to human"]),
+        ("agent", [{"number": 1}], None, "done", ["state.yaml: reviewer is agent; open the PRs and use 'agent_review', or set reviewer to human"]),
+        ("agent", [{"number": 1}], None, "agent_review", []),
+        ("human", [{"number": 1}], None, "agent_review", ["state.yaml: reviewer is not agent; use 'done'"]),
+        (None, [{"number": 1}], None, "agent_review", ["state.yaml: reviewer is not agent; use 'done'"]),
+        ("agent", [], None, "agent_review", ["state.yaml: no PR is open, so an agent cannot review it; use 'done'"]),
+        (None, [], "local", "done", []),
+        ("agent", [], "local", "done", []),
+        (None, [], "local", "agent_review", [LOCAL_MSG]),
+        ("agent", [], "local", "agent_review", [LOCAL_MSG]),
     ],
 )
-def test_wrap_exit_follows_the_reviewer(reviewer, prs, guard, expected):
-    state = {"state": "wrap", "reviewer": reviewer, "prs": prs}
+def test_wrap_exit_follows_the_reviewer(reviewer, prs, landing, guard, expected):
+    state = {"state": "wrap", "reviewer": reviewer, "prs": prs, "landing": landing}
     assert workflow.exit_problems([State(state)], state, guard) == expected
 
 

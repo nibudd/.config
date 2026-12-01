@@ -462,6 +462,11 @@ class State(TaskFile):
             return [f"state.yaml: return_stack is not empty; use 'return' to go back to {return_to(state)}"]
         if state.get("state") != "wrap":
             return []
+        lands_locally = state.get("landing") == "local"
+        if lands_locally:
+            if guard == "agent_review":
+                return ["state.yaml: landing is local, so no PR is open for an agent to review; use 'done'"]
+            return []
         agent_reviews = state.get("reviewer") == "agent"
         prs_open = bool(state.get("prs"))
         if guard == "done" and agent_reviews:
