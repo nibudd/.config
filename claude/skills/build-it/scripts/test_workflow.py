@@ -448,7 +448,7 @@ def test_cli_records_the_live_write_stop(tmp_path, repo, profile_name):
     seen = [(first["step"], first["live_write"])]
     for n in (1, 2, 3):
         plan = yaml.safe_load((task / "plan.yaml").read_text())
-        plan["steps"][n - 1].update(status="done", commit="abc", scope_edits=[])
+        plan["steps"][n - 1].update(status="done", commit=commit_file(repo, f"s{n}.py"), files=[f"s{n}.py"], scope_edits=[])
         (task / "plan.yaml").write_text(yaml.safe_dump(plan))
         result = bi(work, "transition", key, "finished")
         assert result.returncode == 0, result.stderr
@@ -839,6 +839,57 @@ def test_step_status(overrides, expected):
     assert workflow.validate([Brief(BRIEF), Plan({"steps": [step(1, **overrides)]})]) == expected
 
 
+@pytest.mark.parametrize(
+    ("files", "scope_edits", "changed", "expected"),
+    [
+        (["a.py"], [], ["a.py"], []),
+        (["a.py"], [], ["a.py", "b.py"], ["plan.yaml: step 1 changed b.py, which is in neither files nor scope_edits"]),
+        (["a.py"], [{"file": "b.py", "decision": "D01"}], ["a.py", "b.py"], []),
+        ([], [], ["x/a.py", "y/a.py"], ["plan.yaml: step 1 changed x/a.py, which is in neither files nor scope_edits", "plan.yaml: step 1 changed y/a.py, which is in neither files nor scope_edits"]),
+        (["x"], [], ["x/a.py"], ["plan.yaml: step 1 changed x/a.py, which is in neither files nor scope_edits"]),
+    ],
+)
+def test_scope_problems(files, scope_edits, changed, expected):
+    plan = Plan({"steps": [step(files=files, scope_edits=scope_edits)]})
+    assert plan.scope_problems(1, changed) == expected
+
+
+def commit_file(repo: Path, name: str) -> str:
+    (repo / name).write_text(name)
+    subprocess.run(["git", "-C", str(repo), "add", name], check=True)
+    subprocess.run(["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", name], check=True)
+    return subprocess.run(["git", "-C", str(repo), "rev-parse", "HEAD"], capture_output=True, text=True, check=True).stdout.strip()
+
+
+def test_cli_refuses_an_unlisted_changed_file(tmp_path, repo):
+    work = tmp_path / "work"
+    key = json.loads(bi(work, "init", "--repo", str(repo)).stdout)["key"]
+    task = work / key
+    (task / "brief.md").write_text(BRIEF)
+    state = yaml.safe_load((task / "state.yaml").read_text())
+    (task / "state.yaml").write_text(yaml.safe_dump({**state, "state": "implement", "step": 1}))
+    commit = commit_file(repo, "other.py")
+
+    def write_plan(**overrides):
+        done = step(1, files=["wanted.py"], status="done", commit=commit, **overrides)
+        (task / "plan.yaml").write_text(yaml.safe_dump({"steps": [done]}))
+
+    write_plan(scope_edits=[])
+    refused = bi(work, "transition", key, "finished")
+    assert refused.returncode == 1 and "other.py" in refused.stderr
+
+    write_plan(scope_edits=[{"file": "other.py", "decision": "D01"}])
+    (task / "decisions.yaml").write_text(yaml.safe_dump([decision("D01")]))
+    assert json.loads(bi(work, "transition", key, "finished").stdout)["guard"] == "done"
+
+    write_plan(scope_edits=[])
+    (task / "state.yaml").write_text(yaml.safe_dump({**state, "state": "implement", "step": 1}))
+    unknown = bi(work, "transition", key, "finished")
+    assert unknown.returncode == 1 and "other.py" in unknown.stderr
+    (task / "plan.yaml").write_text(yaml.safe_dump({"steps": [step(1, files=["wanted.py"], status="done", commit="0" * 40, scope_edits=[])]}))
+    assert "0" * 40 in bi(work, "transition", key, "finished").stderr
+
+
 def test_cli_tracks_the_implement_step(tmp_path, repo):
     work = tmp_path / "work"
     key = json.loads(bi(work, "init", "--repo", str(repo)).stdout)["key"]
@@ -847,16 +898,17 @@ def test_cli_tracks_the_implement_step(tmp_path, repo):
     state = yaml.safe_load((task / "state.yaml").read_text())
     (task / "state.yaml").write_text(yaml.safe_dump({**state, "state": "plan"}))
     (task / "plan.yaml").write_text(yaml.safe_dump({"steps": [step(1), step(2)]}))
+    first, second = commit_file(repo, "a.py"), commit_file(repo, "b.py")
 
     entered = json.loads(bi(work, "transition", key, "approved").stdout)
     assert (entered["state"], entered["step"]) == ("implement", 1)
     assert "step 1 is not marked done" in bi(work, "transition", key, "finished").stderr
 
-    (task / "plan.yaml").write_text(yaml.safe_dump({"steps": [step(1, status="done", commit="a1", scope_edits=[]), step(2)]}))
+    (task / "plan.yaml").write_text(yaml.safe_dump({"steps": [step(1, files=["a.py"], status="done", commit=first, scope_edits=[]), step(2)]}))
     moved = json.loads(bi(work, "transition", key, "finished").stdout)
     assert (moved["guard"], moved["step"]) == ("next_step", 2)
 
-    (task / "plan.yaml").write_text(yaml.safe_dump({"steps": [step(1, status="done", commit="a1"), step(2, status="done", commit="b2", scope_edits=[])]}))
+    (task / "plan.yaml").write_text(yaml.safe_dump({"steps": [step(1, files=["a.py"], status="done", commit=first), step(2, files=["b.py"], status="done", commit=second, scope_edits=[])]}))
     finished = json.loads(bi(work, "transition", key, "finished").stdout)
     assert (finished["guard"], finished["state"], finished["step"]) == ("done", "review", None)
 

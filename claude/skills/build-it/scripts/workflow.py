@@ -414,6 +414,14 @@ class Plan(TaskFile):
             return [f"plan.yaml: step {state['step']} has no scope_edits; list each edit outside its scope, or write []"]
         return []
 
+    def step(self, n: int) -> dict[str, Any] | None:
+        return next((s for s in self.data.get("steps") or [] if s.get("n") == n), None)
+
+    def scope_problems(self, n: int, changed: list[str]) -> list[str]:
+        step = self.step(n) or {}
+        allowed = {*step.get("files", []), *(e.get("file") for e in step.get("scope_edits") or [])}
+        return [f"plan.yaml: step {n} changed {f}, which is in neither files nor scope_edits" for f in changed if f not in allowed]
+
 
 @dataclass
 class Review(TaskFile):
