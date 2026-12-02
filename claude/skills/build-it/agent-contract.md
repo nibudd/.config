@@ -55,6 +55,7 @@ The dispatcher can give you `inbox`: a list of ideas and instructions from the u
   - `high`: a later change needs a migration, a data backfill, an infrastructure change, or a change to a contract that another system or caller uses.
   - `medium`: a later change touches code in more than one module, or changes the shape of test fixtures.
   - `low`: a later change stays in one function or one file.
+- Set `owned: true` on a `delegated` decision that touches an owned area: architecture, error, retry or idempotency behaviour, secrets, or anything the user operates. In the `lean` profile, `bi.py` reports each `delegated` decision with `reverse_cost: high` or `owned: true` once, and the dispatcher stops to show it to the user.
 - You can add `links` and `nodes` to a decision. `links` is a list of `[label, url]` pairs, for example `["weather.py:49", "<GitHub URL>#L49"]`. `nodes` is a list of node IDs from the map in `deck-content.json`. The deck shows the links on the decision card and highlights the nodes on the map.
 
 ## Waiting

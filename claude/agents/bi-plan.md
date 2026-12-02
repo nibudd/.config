@@ -24,7 +24,7 @@ The dispatcher also gives you `critic_models`: two models. Run `plan-critic` on 
 In the `lean` profile, no Direct state runs before you, so no user approach exists.
 
 - Read `brief.md`, `decisions.yaml` and the code. `orient.md` does not exist.
-- Before step 1, write the approach in `approach.md`: the shape of the solution and the choices it makes, in 20 lines or fewer. Record each choice that a reviewer can make differently in `decisions.yaml`.
+- Before step 1, write the approach in `approach.md`: the shape of the solution and the choices it makes, in 20 lines or fewer. Record each choice that a reviewer can make differently in `decisions.yaml`. Set `owned: true` on a decision in an owned area (see the agent contract).
 - Make each step a slice of behaviour that a test can prove, not one change of 1 to 3 files. Use the fewest steps that keep each commit readable. Three steps or fewer is the target.
 - In each step, list in `decisions` every decision that the step applies. The Implement agent reads only those entries.
 - Skip steps 6 and 7 at every tier. Finish with `approved` after step 5.

@@ -78,6 +78,7 @@ Repeat until the state is `done`:
    - Use the `USER REPLY` line only for my words. When you send an agent your own text, such as a transition error or an instruction, do not start it with `USER REPLY`. If I give an instruction for an agent outside an `ASK`, send my words under `USER REPLY` and put your own text in a separate message.
    - If it starts with `WAIT Q<n>`, run `$BI set <key> waiting_on Q<n>`. If that fails, send the error to the same agent with `SendMessage` and repeat step 3. If it succeeds, tell me which question the task waits on and who must answer it, and stop.
    - If it starts with `DONE <guard>`, run `$BI transition <key> <guard>`. For `finished`, the output names the guard it resolved to. Post one line: the old state, that guard, the new state, and the agent's summary in one sentence. If the agent had `inbox` items, mark each one as done with the agent's report on it. Then update the deck (see *Deck*).
+   - In the `lean` profile, the `transition` output has a `decisions` list. If it is not empty, show me each decision with its ID, point, choice, `reverse_cost` and rejected options, notify me if *Notifications* calls for it at this stop (the notification names the task key and the decision IDs), and end your turn. If my reply says to go ahead, continue the loop. For any other reply, do not start the next agent: the task stays in its state, and I resume it with `/build-it <key>`. `bi.py` shows each decision once, so a resume does not show it again.
 4. If `transition` fails, send its error to the same agent with `SendMessage` once, and ask it to fix the files or choose another guard. If it fails again, show me the error and stop. Do not edit task files yourself.
 5. If `transition` returns `"summarize": true`, five steps passed with no gate. The `lean` profile never returns it. Post a summary of those five steps from the agents' summaries, and wait for me. Then run `$BI transition <key> summarized` and continue.
 
@@ -154,7 +155,7 @@ If you cannot tell which kind it is, ask me in one line.
 
 Load the PushNotification tool with ToolSearch the first time you need it. Each notification is one sentence that names the task key.
 
-- `stops`: notify me when the task stops for an `ASK` or a `WAIT`, when it stops before a step with a `live_write` mark, and when it reaches `done`.
+- `stops`: notify me when the task stops for an `ASK` or a `WAIT`, when it stops before a step with a `live_write` mark, when it stops to show costly decisions, and when it reaches `done`.
 - `transitions`: notify me at each `stops` event, and after each transition.
 - `off`: send no notification.
 
