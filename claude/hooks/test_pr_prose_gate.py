@@ -74,8 +74,25 @@ def test_pr_commands_check_repo_at_last_cd(repo_with_marker, tmp_path_factory, r
     assert run_hook(elsewhere, command) == 2
 
 
+@pytest.mark.parametrize(
+    "template",
+    [
+        'cd {elsewhere} && echo "about to gh pr create" && cd {repo} && gh pr create --draft',
+        'cd {repo} && gh pr create --draft --title "Handle -R owner/other in gate"',
+        "cd {repo} && gh pr create --draft && echo --repo owner/other",
+    ],
+)
+def test_quoted_and_chained_text_is_not_parsed(repo_with_marker, tmp_path_factory, template):
+    elsewhere = tmp_path_factory.mktemp("elsewhere")
+    command = template.format(elsewhere=elsewhere, repo=repo_with_marker)
+    assert run_hook(elsewhere, command) == 2
+
+
 REMOTE = "git@github.com:owner/repo.git"
-REPO_FLAGS = ["-R owner/repo", "-Rowner/repo", "--repo owner/repo", "--repo=owner/repo"]
+REPO_FLAGS = [
+    '-R "owner/repo"',
+    "-R github.com/owner/repo",
+    "-R owner/repo", "-Rowner/repo", "--repo owner/repo", "--repo=owner/repo"]
 
 
 @pytest.mark.parametrize("flag", REPO_FLAGS)

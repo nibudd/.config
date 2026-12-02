@@ -2,17 +2,14 @@
 import json
 import os
 import re
+import shlex
 import subprocess
 import sys
 
 MARKER = "TODO: Update Prose"
 TICKET_KEY = re.compile(r"\b(?:PROG|CO|CW|NF)-\d+\b")
-PR_COMMAND = re.compile(r"\bgh\s+pr\s+(?:create|ready)\b")
 HUNK = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)")
-SEGMENT_CD = re.compile(
-    r"""(?:^|&&|;|\|\||\n)[ \t]*cd[ \t]+(["']?)([^"'\n;&|]+?)\1[ \t]*(?=&&|;|\|\||\n|$)"""
-)
-REPO_FLAG = re.compile(r"(?:^|\s)(?:-R[ \t]*|--repo(?:[ \t]+|=))([\w.-]+/[\w.-]+)")
+SEPARATORS = {"&&", "||", ";", "|", "&"}
 
 
 def git(repo, *args):
@@ -21,10 +18,49 @@ def git(repo, *args):
     ).stdout
 
 
-def repo_dir(cwd, command_before_pr):
-    for match in SEGMENT_CD.finditer(command_before_pr):
-        cwd = os.path.join(cwd, os.path.expanduser(match.group(2)))
-    return cwd
+def segments(command):
+    for line in command.splitlines():
+        try:
+            lexer = shlex.shlex(line, posix=True, punctuation_chars=True)
+            tokens = list(lexer)
+        except ValueError:
+            continue
+        current = []
+        for token in tokens:
+            if token in SEPARATORS:
+                yield current
+                current = []
+            else:
+                current.append(token)
+        yield current
+
+
+def repo_slug(value):
+    parts = [part for part in value.split("/") if part]
+    return "/".join(parts[-2:]) if len(parts) >= 2 else None
+
+
+def repo_flag(args):
+    for index, arg in enumerate(args):
+        value = None
+        if arg in ("-R", "--repo"):
+            value = args[index + 1] if index + 1 < len(args) else None
+        elif arg.startswith("--repo="):
+            value = arg[len("--repo=") :]
+        elif arg.startswith("-R"):
+            value = arg[2:]
+        if value and (slug := repo_slug(value)):
+            return slug
+    return None
+
+
+def pr_target(cwd, command):
+    for tokens in segments(command):
+        if tokens[:2] == ["gh", "pr"] and tokens[2:3] in (["create"], ["ready"]):
+            return cwd, repo_flag(tokens[3:])
+        if tokens[:1] == ["cd"] and len(tokens) == 2:
+            cwd = os.path.join(cwd, os.path.expanduser(tokens[1]))
+    return None
 
 
 def has_remote_for(repo, slug):
@@ -75,12 +111,11 @@ def check(repo):
 def main():
     event = json.load(sys.stdin)
     command = event["tool_input"]["command"]
-    pr_call = PR_COMMAND.search(command)
-    if not pr_call:
+    target = pr_target(event["cwd"], command)
+    if not target:
         return 0
-    repo = repo_dir(event["cwd"], command[: pr_call.start()])
-    if target := REPO_FLAG.search(command[pr_call.end() :]):
-        slug = target.group(1)
+    repo, slug = target
+    if slug:
         if not has_remote_for(repo, slug):
             print(
                 f"PR blocked. The command targets {slug}, but {repo} has no "
