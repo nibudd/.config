@@ -10,6 +10,11 @@ MARKER = "TODO: Update Prose"
 TICKET_KEY = re.compile(r"\b(?:PROG|CO|CW|NF)-\d+\b")
 HUNK = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)")
 SEPARATORS = {"&&", "||", ";", "|", "&"}
+PR_CALL = re.compile(r"gh\s+pr\s+(?:create|ready)")
+
+
+class UnparseablePrCommand(Exception):
+    pass
 
 
 def git(repo, *args):
@@ -24,6 +29,8 @@ def segments(command):
             lexer = shlex.shlex(line, posix=True, punctuation_chars=True)
             tokens = list(lexer)
         except ValueError:
+            if PR_CALL.search(line):
+                raise UnparseablePrCommand(line)
             continue
         current = []
         for token in tokens:
@@ -111,7 +118,15 @@ def check(repo):
 def main():
     event = json.load(sys.stdin)
     command = event["tool_input"]["command"]
-    target = pr_target(event["cwd"], command)
+    try:
+        target = pr_target(event["cwd"], command)
+    except UnparseablePrCommand:
+        print(
+            "PR blocked. The gate could not parse this command. Run the PR "
+            "command as a plain `cd <repo> && gh pr ...` line.",
+            file=sys.stderr,
+        )
+        return 2
     if not target:
         return 0
     repo, slug = target

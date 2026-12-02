@@ -64,6 +64,20 @@ def test_pr_commands_block_on_marker(repo_with_marker, command):
     assert run_hook(repo_with_marker, command) == 2
 
 
+@pytest.mark.parametrize("pr_command", ["gh pr create", "gh pr ready"])
+def test_unparseable_pr_line_blocks(tmp_path, pr_command):
+    event = {"cwd": str(tmp_path), "tool_input": {"command": f"{pr_command} --title 'unbalanced"}}
+    result = subprocess.run(
+        [sys.executable, str(HOOK)], input=json.dumps(event), capture_output=True, text=True
+    )
+    assert result.returncode == 2
+    assert "could not parse" in result.stderr
+
+
+def test_unparseable_line_without_pr_call_is_skipped(repo_with_marker):
+    assert run_hook(repo_with_marker, "echo 'unbalanced") == 0
+
+
 @pytest.mark.parametrize("relative", [False, True])
 def test_pr_commands_check_repo_at_last_cd(repo_with_marker, tmp_path_factory, relative):
     elsewhere = tmp_path_factory.mktemp("elsewhere")
