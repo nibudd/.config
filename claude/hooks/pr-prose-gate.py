@@ -9,7 +9,9 @@ MARKER = "TODO: Update Prose"
 TICKET_KEY = re.compile(r"\b(?:PROG|CO|CW|NF)-\d+\b")
 PR_COMMAND = re.compile(r"\bgh\s+pr\s+(?:create|ready)\b")
 HUNK = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)")
-LEADING_CD = re.compile(r"""^\s*cd\s+(["']?)([^"'\s]+(?:\s[^"'\s]+)*?)\1\s*(?:&&|;)""")
+SEGMENT_CD = re.compile(
+    r"""(?:^|&&|;|\|\||\n)[ \t]*cd[ \t]+(["']?)([^"'\n;&|]+?)\1[ \t]*(?=&&|;|\|\||\n|$)"""
+)
 
 
 def git(repo, *args):
@@ -18,9 +20,9 @@ def git(repo, *args):
     ).stdout
 
 
-def repo_dir(cwd, command):
-    if match := LEADING_CD.match(command):
-        return os.path.join(cwd, os.path.expanduser(match.group(2)))
+def repo_dir(cwd, command_before_pr):
+    for match in SEGMENT_CD.finditer(command_before_pr):
+        cwd = os.path.join(cwd, os.path.expanduser(match.group(2)))
     return cwd
 
 
@@ -61,9 +63,10 @@ def check(repo):
 def main():
     event = json.load(sys.stdin)
     command = event["tool_input"]["command"]
-    if not PR_COMMAND.search(command):
+    pr_call = PR_COMMAND.search(command)
+    if not pr_call:
         return 0
-    repo = repo_dir(event["cwd"], command)
+    repo = repo_dir(event["cwd"], command[: pr_call.start()])
     if subprocess.run(["git", "-C", repo, "rev-parse"], capture_output=True).returncode:
         return 0
     found = list(violations(added_lines(repo, base_ref(repo))))

@@ -64,6 +64,16 @@ def test_pr_commands_block_on_marker(repo_with_marker, command):
     assert run_hook(repo_with_marker, command) == 2
 
 
+@pytest.mark.parametrize("relative", [False, True])
+def test_pr_commands_check_repo_at_last_cd(repo_with_marker, tmp_path_factory, relative):
+    elsewhere = tmp_path_factory.mktemp("elsewhere")
+    if relative:
+        command = f"cd {repo_with_marker.parent} && cd {repo_with_marker.name} && gh pr create --draft"
+    else:
+        command = f"cd {elsewhere} && git push && cd {repo_with_marker} && gh pr create --draft"
+    assert run_hook(elsewhere, command) == 2
+
+
 def run_check(repo):
     return subprocess.run([sys.executable, str(HOOK), "--check", str(repo)], capture_output=True, text=True)
 
