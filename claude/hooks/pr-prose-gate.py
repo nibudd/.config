@@ -12,6 +12,7 @@ HUNK = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)")
 SEGMENT_CD = re.compile(
     r"""(?:^|&&|;|\|\||\n)[ \t]*cd[ \t]+(["']?)([^"'\n;&|]+?)\1[ \t]*(?=&&|;|\|\||\n|$)"""
 )
+REPO_FLAG = re.compile(r"(?:^|\s)(?:-R[ \t]*|--repo(?:[ \t]+|=))([\w.-]+/[\w.-]+)")
 
 
 def git(repo, *args):
@@ -24,6 +25,17 @@ def repo_dir(cwd, command_before_pr):
     for match in SEGMENT_CD.finditer(command_before_pr):
         cwd = os.path.join(cwd, os.path.expanduser(match.group(2)))
     return cwd
+
+
+def has_remote_for(repo, slug):
+    try:
+        remotes = git(repo, "remote", "-v")
+    except subprocess.CalledProcessError:
+        return False
+    ending = re.compile(rf"[/:]{re.escape(slug)}(?:\.git)?/?$", re.IGNORECASE)
+    return any(
+        ending.search(line.split()[1]) for line in remotes.splitlines() if line.strip()
+    )
 
 
 def base_ref(repo):
@@ -67,7 +79,19 @@ def main():
     if not pr_call:
         return 0
     repo = repo_dir(event["cwd"], command[: pr_call.start()])
-    if subprocess.run(["git", "-C", repo, "rev-parse"], capture_output=True).returncode:
+    if target := REPO_FLAG.search(command[pr_call.end() :]):
+        slug = target.group(1)
+        if not has_remote_for(repo, slug):
+            print(
+                f"PR blocked. The command targets {slug}, but {repo} has no "
+                f"remote for it. cd into a local checkout of {slug} and run "
+                "the command again.",
+                file=sys.stderr,
+            )
+            return 2
+    elif subprocess.run(
+        ["git", "-C", repo, "rev-parse"], capture_output=True
+    ).returncode:
         return 0
     found = list(violations(added_lines(repo, base_ref(repo))))
     if not found:

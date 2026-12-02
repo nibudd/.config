@@ -74,6 +74,30 @@ def test_pr_commands_check_repo_at_last_cd(repo_with_marker, tmp_path_factory, r
     assert run_hook(elsewhere, command) == 2
 
 
+REMOTE = "git@github.com:owner/repo.git"
+REPO_FLAGS = ["-R owner/repo", "-Rowner/repo", "--repo owner/repo", "--repo=owner/repo"]
+
+
+@pytest.mark.parametrize("flag", REPO_FLAGS)
+def test_repo_flag_checks_matching_checkout(repo_with_marker, flag):
+    git(repo_with_marker, "remote", "add", "origin", REMOTE)
+    assert run_hook(repo_with_marker, f"gh pr create {flag} --draft") == 2
+
+
+@pytest.mark.parametrize("flag", [f.replace("owner/repo", "other/thing") for f in REPO_FLAGS])
+def test_repo_flag_blocks_without_matching_remote(repo_with_marker, flag):
+    (repo_with_marker / "app.py").write_text("x = 1\n")
+    git(repo_with_marker, "commit", "-q", "-am", "drop marker")
+    git(repo_with_marker, "remote", "add", "origin", REMOTE)
+    event = {"cwd": str(repo_with_marker), "tool_input": {"command": f"gh pr create {flag}"}}
+    result = subprocess.run(
+        [sys.executable, str(HOOK)], input=json.dumps(event), capture_output=True, text=True
+    )
+    assert result.returncode == 2
+    assert "other/thing" in result.stderr
+    assert "cd into a local checkout" in result.stderr
+
+
 def run_check(repo):
     return subprocess.run([sys.executable, str(HOOK), "--check", str(repo)], capture_output=True, text=True)
 
