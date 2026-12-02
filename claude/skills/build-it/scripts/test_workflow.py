@@ -366,7 +366,7 @@ def test_cli_round_trip(tmp_path, repo):
     assert open_question.returncode == 1 and "Q01 is still open" in open_question.stderr
     (task / "brief.md").write_text(BRIEF.replace("Q01 [open]", "Q01 [resolved]"))
     moved = bi(work, "transition", key, "finished")
-    assert json.loads(moved.stdout) == {"guard": "ready", "state": "orient", "return_to": None, "step": None, "live_write": None, "summarize": False}
+    assert json.loads(moved.stdout) == {"guard": "ready", "state": "orient", "return_to": None, "step": None, "live_write": None, "decisions": [], "summarize": False}
     (task / "brief.md").write_text(BRIEF)
     state = yaml.safe_load((task / "state.yaml").read_text())
     assert state["repos"] == [{"path": str(repo.resolve()), "branch": "PROG-1013/port-metrics"}]
@@ -920,6 +920,41 @@ def test_cli_reports_a_missing_scope_edits_and_an_unlisted_file_together(tmp_pat
     (task / "plan.yaml").write_text(yaml.safe_dump({"steps": [step(1, files=["wanted.py"], status="done", commit=commit)]}))
     refused = bi(work, "transition", key, "finished")
     assert "no scope_edits" in refused.stderr and "other.py" in refused.stderr
+
+
+@pytest.mark.parametrize("status", ["agreed", "proposed", "delegated"])
+@pytest.mark.parametrize("reverse_cost", ["high", "medium", "low"])
+@pytest.mark.parametrize("owned", [True, None])
+@pytest.mark.parametrize("shown", [True, False])
+def test_costly_unseen_decisions(status, reverse_cost, owned, shown):
+    entry = {"id": "D01", "status": status, "reverse_cost": reverse_cost, **({"owned": owned} if owned else {})}
+    found = Decisions([entry]).costly_unseen(["D01"] if shown else [])
+    costly = status == "delegated" and (reverse_cost == "high" or owned) and not shown
+    assert found == ([entry] if costly else [])
+
+
+@pytest.mark.parametrize("profile_name", ["full", "lean"])
+def test_cli_reports_a_costly_decision_once(tmp_path, repo, profile_name):
+    work = tmp_path / "work"
+    key = json.loads(bi(work, "init", "--repo", str(repo), "--profile", profile_name).stdout)["key"]
+    task = work / key
+    state = yaml.safe_load((task / "state.yaml").read_text())
+    (task / "state.yaml").write_text(yaml.safe_dump({**state, "state": "plan"}))
+    (task / "brief.md").write_text(BRIEF.replace("Q01 [open]", "Q01 [resolved]"))
+    (task / "plan.yaml").write_text(yaml.safe_dump({"steps": [step(1)]}))
+    rejected = [{"option": "B", "why": "slower"}]
+    decisions = [
+        {"id": "D01", "status": "delegated", "point": "p", "choice": "c", "reverse_cost": "high", "rejected": rejected, "serves": ["A01"]},
+        {"id": "D02", "status": "delegated", "point": "p", "choice": "c", "reverse_cost": "medium", "serves": ["A01"]},
+    ]
+    (task / "decisions.yaml").write_text(yaml.safe_dump(decisions))
+    first = json.loads(bi(work, "transition", key, "approved").stdout)
+    expected = [{"id": "D01", "point": "p", "choice": "c", "reverse_cost": "high", "rejected": rejected}] if profile_name == "lean" else []
+    assert first["decisions"] == expected
+    after = yaml.safe_load((task / "state.yaml").read_text())
+    assert after.get("decisions_shown", []) == (["D01"] if profile_name == "lean" else [])
+    (task / "state.yaml").write_text(yaml.safe_dump({**after, "state": "plan"}))
+    assert json.loads(bi(work, "transition", key, "approved").stdout)["decisions"] == []
 
 
 def test_cli_tracks_the_implement_step(tmp_path, repo):

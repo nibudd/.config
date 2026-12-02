@@ -353,6 +353,13 @@ class Decisions(TaskFile):
                     found.append(f"{name} is agreed but serves open question {cited}")
         return found
 
+    def costly_unseen(self, shown: list[str]) -> list[dict[str, Any]]:
+        return [
+            d
+            for d in self.data
+            if d.get("status") == "delegated" and (d.get("reverse_cost") == "high" or d.get("owned")) and d.get("id") not in shown
+        ]
+
     def exit_problems(self, state: dict[str, Any], guard: str) -> list[str]:
         if state.get("state") != "design" or guard not in ("decided", "return"):
             return []

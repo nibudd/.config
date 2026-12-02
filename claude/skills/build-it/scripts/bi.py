@@ -190,9 +190,17 @@ def cmd_transition(args: argparse.Namespace) -> int:
         print(error, file=sys.stderr)
         return 1
     step = workflow.first_todo_step(files) if result.state["state"] == "implement" else None
+    costly = []
+    if workflow.profile(result.state) == "lean":
+        decisions = next(f for f in files if isinstance(f, Decisions))
+        costly = decisions.costly_unseen(result.state.get("decisions_shown") or [])
+    shown = [*(result.state.get("decisions_shown") or []), *(d["id"] for d in costly)]
     new = {**result.state, "step": step, "live_write": workflow.live_write_stop(result.state, plan.data, step)}
+    if shown:
+        new["decisions_shown"] = shown
     write_yaml(directory / "state.yaml", new)
-    print(json.dumps({"guard": guard, "state": new["state"], "return_to": workflow.return_to(new), "step": new["step"], "live_write": new["live_write"], "summarize": result.summarize}))
+    reported = [{key: d.get(key) for key in ("id", "point", "choice", "reverse_cost", "rejected")} for d in costly]
+    print(json.dumps({"guard": guard, "state": new["state"], "return_to": workflow.return_to(new), "step": new["step"], "live_write": new["live_write"], "decisions": reported, "summarize": result.summarize}))
     return 0
 
 
