@@ -94,15 +94,9 @@ def cmd_init(args: argparse.Namespace) -> int:
         print(f"{directory} already holds a task; resume it instead", file=sys.stderr)
         return 1
     if args.worktree:
-        worktree = workflow.worktree_path(repo, args.worktree)
-        added = subprocess.run(
-            ["git", "-C", str(repo), "worktree", "add", "-q", "-b", args.worktree, str(worktree)], capture_output=True, text=True
-        )
-        if added.returncode != 0:
-            print(f"git worktree add failed:\n{added.stderr}", file=sys.stderr)
+        here = add_worktree(repo, args.worktree, branch or None)
+        if here is None:
             return 1
-        copy_ignored_files(repo, worktree)
-        here = {"path": str(worktree), "branch": args.worktree, "base": branch or None}
     else:
         here = {"path": str(repo), "branch": branch}
     directory.mkdir(parents=True, exist_ok=True)
@@ -115,6 +109,29 @@ def cmd_init(args: argparse.Namespace) -> int:
     state.update(key=key, kind=args.kind, profile=args.profile, reviewer=args.reviewer, landing=repo_landing(repo), repos=[*[r for r in state.get("repos", []) if r != here], here])
     write_yaml(directory / "state.yaml", state)
     print(json.dumps({"key": key, "dir": str(directory)}))
+    return 0
+
+
+def add_worktree(repo: Path, branch: str, base: str | None) -> dict[str, str | None] | None:
+    worktree = workflow.worktree_path(repo, branch)
+    added = subprocess.run(["git", "-C", str(repo), "worktree", "add", "-q", "-b", branch, str(worktree)], capture_output=True, text=True)
+    if added.returncode != 0:
+        print(f"git worktree add failed:\n{added.stderr}", file=sys.stderr)
+        return None
+    copy_ignored_files(repo, worktree)
+    return {"path": str(worktree), "branch": branch, "base": base}
+
+
+def cmd_add_repo(args: argparse.Namespace) -> int:
+    repo = Path(git(Path(args.repo), "rev-parse", "--show-toplevel"))
+    path = task_dir(args.key) / "state.yaml"
+    state = read_yaml(path, {})
+    entry = add_worktree(repo, args.branch or state["repos"][0]["branch"], git(repo, "branch", "--show-current") or None)
+    if entry is None:
+        return 1
+    state["repos"] = [*state["repos"], entry]
+    write_yaml(path, state)
+    print(json.dumps(entry))
     return 0
 
 
@@ -287,6 +304,11 @@ def main() -> int:
     init.add_argument("--reviewer", choices=workflow.REVIEWERS)
     init.add_argument("--worktree", metavar="BRANCH")
     init.set_defaults(func=cmd_init)
+    add_repo = sub.add_parser("add-repo")
+    add_repo.add_argument("key")
+    add_repo.add_argument("--repo", required=True)
+    add_repo.add_argument("--branch")
+    add_repo.set_defaults(func=cmd_add_repo)
     for name, func in (("validate", cmd_validate), ("baseline", cmd_baseline), ("tier-floor", cmd_tier_floor), ("deck", cmd_deck)):
         p = sub.add_parser(name)
         p.add_argument("key")

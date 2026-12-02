@@ -687,6 +687,46 @@ def test_cli_init_refusals_leave_no_worktree(tmp_path, repo, existing):
     assert "tidy" not in subprocess.run(["git", "-C", str(repo), "branch"], capture_output=True, text=True).stdout
 
 
+def init_task_with_second_repo(tmp_path: Path):
+    first = tmp_path / "platform"
+    second = tmp_path / "api"
+    for path in (first, second):
+        subprocess.run(["git", "init", "-q", "-b", "main", str(path)], check=True)
+        commit_once(path)
+    (second / ".gitignore").write_text(".claude/\n")
+    (second / ".claude").mkdir()
+    (second / ".claude" / "settings.local.json").write_text("{}\n")
+    subprocess.run(["git", "-C", str(second), "add", ".gitignore"], check=True)
+    commit_once(second)
+    work = tmp_path / "work"
+    init = bi(work, "init", "--repo", str(first), "--worktree", "PROG-2/export", "--ticket", "PROG-2")
+    assert init.returncode == 0, init.stderr
+    return work, second
+
+
+@pytest.mark.parametrize(("extra", "branch"), [([], "PROG-2/export"), (["--branch", "other"], "other")])
+def test_cli_add_repo_adds_a_worktree(tmp_path, extra, branch):
+    work, second = init_task_with_second_repo(tmp_path)
+    before = yaml.safe_load((work / "PROG-2" / "state.yaml").read_text())["repos"]
+    added = bi(work, "add-repo", "PROG-2", "--repo", str(second), *extra)
+    assert added.returncode == 0, added.stderr
+    worktree = workflow.worktree_path(second.resolve(), branch)
+    assert subprocess.run(["git", "-C", str(worktree), "branch", "--show-current"], capture_output=True, text=True).stdout.strip() == branch
+    repos = yaml.safe_load((work / "PROG-2" / "state.yaml").read_text())["repos"]
+    assert repos == [*before, {"path": str(worktree), "branch": branch, "base": "main"}]
+    assert (worktree / ".claude" / "settings.local.json").exists()
+
+
+def test_cli_add_repo_leaves_state_unchanged_when_git_fails(tmp_path):
+    work, second = init_task_with_second_repo(tmp_path)
+    subprocess.run(["git", "-C", str(second), "branch", "PROG-2/export"], check=True)
+    state = work / "PROG-2" / "state.yaml"
+    before = state.read_bytes()
+    added = bi(work, "add-repo", "PROG-2", "--repo", str(second))
+    assert added.returncode == 1 and "git worktree add failed" in added.stderr and "already exists" in added.stderr
+    assert state.read_bytes() == before
+
+
 def test_cli_init_refuses_a_worktree_on_the_default_branch(tmp_path, repo):
     commit_once(repo)
     refused = bi(tmp_path / "work", "init", "--repo", str(repo), "--worktree", "main")
