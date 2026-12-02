@@ -18,6 +18,7 @@ The dispatcher gives you:
 
 - Read only the files that your agent definition names. Other agents own the other files.
 - Work in the repo paths in `state.yaml` `repos`, not in the directory that you start in. In the `lean` profile, each path is a git worktree. `bi.py init` copied only the local Claude files into it (`.claude/*.local.json`). It did not copy other ignored files, such as `.env`, or the dependency folders, such as `.venv` and `node_modules`. Before you run a test there for the first time, install the dependencies from the lock file of the repo. For example, use `uv sync`, `poetry install` or `npm ci`.
+- When the work needs a repo that is not in `repos`, name its path in your `DONE` summary or your `ASK`. Do not create a worktree for it and do not edit `repos`. The dispatcher runs `bi.py add-repo`.
 - Use the CLI `~/.claude/skills/build-it/scripts/bi.py`. Call it by its full path.
 - `decisions.yaml` is a top-level YAML list. `plan.yaml` holds a top-level `steps:` list, and `review.yaml` a top-level `rounds:` list. The templates hold only comments, so write the top-level key with the first entry.
 - Get each new ID from `bi.py next-id <key> <A|Q|D|F>`. Do not choose an ID yourself.
