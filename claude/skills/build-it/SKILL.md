@@ -54,6 +54,7 @@ After `bi-wrap` finishes with `done` and `landing` is `local`, fast-forward `bas
 2. If one has it, run `git -C <that worktree> merge --ff-only <branch>`.
 3. If none has it, run `git -C <repo path> fetch . <branch>:<base>`.
 4. Tell me the new commit of `base`.
+5. Run `$BI cleanup <key>`. Tell me each removed entry, and each kept entry with its reason.
 
 If a fast-forward fails, tell me the error. Do not merge, rebase, or force it.
 

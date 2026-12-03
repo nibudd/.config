@@ -1308,3 +1308,32 @@ def test_cli_cleanup_merged_handles_each_repo_of_a_task_on_its_own(tmp_path):
     assert results == {str(worktree): "removed", str(other_tree): "kept"}
     assert not worktree.exists()
     assert other_tree.exists()
+
+
+HOOK = Path(__file__).resolve().parents[3] / "hooks" / "worktree-cleanup.sh"
+SETTINGS = Path(__file__).resolve().parents[3] / "settings.json"
+
+
+def run_hook(work: Path, stub_dir: Path, pr_state: str) -> subprocess.CompletedProcess:
+    env = {**os.environ, "BI_WORK_ROOT": str(work), "PATH": f"{stub_dir}:{os.environ['PATH']}", "GH_PR_STATE": pr_state}
+    return subprocess.run([str(HOOK)], capture_output=True, text=True, env=env)
+
+
+def test_cleanup_hook_reports_what_it_removed_and_kept(tmp_path):
+    main, work, worktree, stub_dir = init_pushed_task(tmp_path, "MERGED")
+    done = run_hook(work, stub_dir, "MERGED")
+    assert done.returncode == 0
+    assert str(worktree) in json.loads(done.stdout)["systemMessage"]
+    assert not worktree.exists()
+
+
+def test_cleanup_hook_stays_silent_for_an_open_pr(tmp_path):
+    main, work, worktree, stub_dir = init_pushed_task(tmp_path, "OPEN")
+    done = run_hook(work, stub_dir, "OPEN")
+    assert (done.returncode, done.stdout) == (0, "")
+    assert worktree.exists()
+
+
+def test_cleanup_hook_is_registered_under_session_start():
+    commands = [h["command"] for group in json.loads(SETTINGS.read_text())["hooks"]["SessionStart"] for h in group["hooks"]]
+    assert "$HOME/.claude/hooks/worktree-cleanup.sh" in commands
