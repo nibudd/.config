@@ -164,15 +164,26 @@ def is_git_repo(repo):
     )
 
 
+def has_head(repo):
+    return (
+        subprocess.run(
+            ["git", "-C", repo, "rev-parse", "--verify", "-q", "HEAD"],
+            capture_output=True,
+        ).returncode
+        == 0
+    )
+
+
 def code_check_findings(repo):
-    if not is_git_repo(repo):
+    if not is_git_repo(repo) or not has_head(repo):
         return
     checker = Path(__file__).with_name("code_checks.py")
     result = subprocess.run(
         [sys.executable, str(checker), "--check", repo], capture_output=True, text=True
     )
     if result.returncode:
-        yield f"code checks found problems in {repo}:\n{result.stdout.strip()}"
+        output = "\n".join(part for part in (result.stdout.strip(), result.stderr.strip()) if part)
+        yield f"code checks found problems in {repo}:\n{output}"
 
 
 def main():

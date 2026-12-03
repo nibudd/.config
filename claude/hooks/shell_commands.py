@@ -122,12 +122,22 @@ def token_runs(text):
             current.append(token)
 
 
+def continued(line):
+    return (len(line) - len(line.rstrip("\\"))) % 2 == 1
+
+
 def read_command(lines, guarded):
     docs = []
     runs = None
     text_lines = []
-    for count, line in enumerate(lines, 1):
+    count = 0
+    while count < len(lines):
+        line = lines[count]
+        count += 1
         open_doc = next((doc for doc in docs if not doc.closed), None)
+        while not open_doc and continued(line) and count < len(lines):
+            line = line[:-1] + lines[count]
+            count += 1
         if open_doc:
             open_doc.feed(line)
         else:

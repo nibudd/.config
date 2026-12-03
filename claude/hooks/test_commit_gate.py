@@ -181,3 +181,21 @@ def test_bad_subject_and_finding_report_in_one_block(profiled_repo):
     result = run_hook(profiled_repo, f"git commit -m 'Fix it; {'x' * 60}'")
     assert result.returncode == 2
     assert "subject" in result.stderr and "a.py:2: bad line" in result.stderr
+
+
+def test_first_commit_in_a_repo_without_head_passes(tmp_path):
+    git(tmp_path, "init", "-q")
+    assert run_hook(tmp_path, "git commit -m 'Add the first file'").returncode == 0
+
+
+def test_checker_crash_shows_its_stderr(profiled_repo):
+    head = subprocess.run(
+        ["git", "-C", str(profiled_repo), "rev-parse", "HEAD"], capture_output=True, text=True
+    ).stdout.strip()
+    obj = profiled_repo / ".git/objects" / head[:2] / head[2:]
+    obj.chmod(0o644)
+    obj.unlink()
+    result = run_hook(profiled_repo, "git commit -m 'Fix it'")
+    assert result.returncode == 2
+    assert "code checks found problems" in result.stderr
+    assert "fatal" in result.stderr or "Error" in result.stderr

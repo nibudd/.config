@@ -93,4 +93,14 @@ HOSTILE_COMMANDS = [
         "git commit -m \"$(cat <<'EOF'\nFix the parser's join\n\nBody\nEOF\n)\"",
         [("git", "commit", "-m"), ("cat",)],
     ),
+    HostileCommand(
+        "continued-pr-create",
+        "cd /tmp && \\\ngh pr create --draft",
+        [("cd", "/tmp"), ("gh", "pr", "create")],
+    ),
+    HostileCommand(
+        "continued-commit-flag",
+        "git commit \\\n  -m x",
+        [("git", "commit", "-m")],
+    ),
 ]

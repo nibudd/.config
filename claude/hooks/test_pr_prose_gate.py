@@ -115,7 +115,7 @@ REMOTE = "git@github.com:owner/repo.git"
 REPO_FLAGS = [
     '-R "owner/repo"',
     "-R github.com/owner/repo",
-    "-R owner/repo", "-Rowner/repo", "--repo owner/repo", "--repo=owner/repo"]
+    "-R git@github.com:owner/repo", "-R owner/repo", "-Rowner/repo", "--repo owner/repo", "--repo=owner/repo"]
 
 
 @pytest.mark.parametrize("flag", REPO_FLAGS)

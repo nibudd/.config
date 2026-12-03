@@ -17,7 +17,7 @@ def git(repo, *args):
 
 
 def repo_slug(value):
-    parts = [part for part in value.split("/") if part]
+    parts = [part for part in re.split("[/:]", value) if part]
     return "/".join(parts[-2:]) if len(parts) >= 2 else None
 
 
