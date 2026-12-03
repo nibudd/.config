@@ -66,9 +66,16 @@ def test_pr_commands_block_on_marker(repo_with_marker, command):
     assert run_hook(repo_with_marker, command) == 2
 
 
-@pytest.mark.parametrize("pr_command", ["gh pr create", "gh pr ready"])
-def test_unparseable_pr_line_blocks(tmp_path, pr_command):
-    event = {"cwd": str(tmp_path), "tool_input": {"command": f"{pr_command} --title 'unbalanced"}}
+@pytest.mark.parametrize(
+    "command",
+    [
+        "gh pr create --title 'unbalanced",
+        "gh pr ready --title 'unbalanced",
+        "echo \"$(gh pr create --title 'x)\"",
+    ],
+)
+def test_unparseable_pr_line_blocks(tmp_path, command):
+    event = {"cwd": str(tmp_path), "tool_input": {"command": command}}
     result = subprocess.run(
         [sys.executable, str(HOOK)], input=json.dumps(event), capture_output=True, text=True
     )
@@ -175,18 +182,34 @@ def test_violations_skip_markdown():
 
 
 PR_SUBCOMMANDS = {("gh", "pr", "create"), ("gh", "pr", "ready")}
-GATE_GAPS = {
-    "heredoc-body": "the gate parses heredoc body lines as commands",
-    "command-substitution": "the gate does not parse $(...)",
-}
 
 
-def gate_case(case):
-    marks = [pytest.mark.xfail(strict=True, reason=GATE_GAPS[case.id])] if case.id in GATE_GAPS else []
-    return pytest.param(case, id=case.id, marks=marks)
-
-
-@pytest.mark.parametrize("case", [gate_case(case) for case in HOSTILE_COMMANDS])
+@pytest.mark.parametrize("case", [pytest.param(case, id=case.id) for case in HOSTILE_COMMANDS])
 def test_gate_finds_pr_call_only_where_one_runs(tmp_path, case):
     runs_pr_call = any(run[:3] in PR_SUBCOMMANDS for run in case.runs)
     assert (gate.pr_target(str(tmp_path), case.line) is not None) == runs_pr_call
+
+
+@pytest.mark.parametrize(
+    ("opener", "terminator"),
+    [
+        ("<<'EOF'", "EOF"),
+        ('<<"EOF"', "EOF"),
+        ("<<EOF", "EOF"),
+        ("<<-EOF", "\tEOF"),
+    ],
+)
+def test_heredoc_body_is_not_a_command(tmp_path, opener, terminator):
+    body = f"cat > body.md {opener}\ngh pr create opens the PR\n{terminator}"
+    assert gate.pr_target(str(tmp_path), body) is None
+    assert gate.pr_target(str(tmp_path), f"{body}\ngh pr create") is not None
+
+
+def test_pr_call_in_command_substitution(repo_with_marker, tmp_path_factory):
+    elsewhere = tmp_path_factory.mktemp("elsewhere")
+    command = f'cd {repo_with_marker} && echo "$(gh pr create --draft)"'
+    assert run_hook(elsewhere, command) == 2
+    assert gate.pr_target(str(elsewhere), "echo $(gh pr create -R owner/repo)") == (
+        str(elsewhere),
+        "owner/repo",
+    )

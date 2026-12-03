@@ -10,6 +10,8 @@ MARKER = "TODO: Update Prose"
 TICKET_KEY = re.compile(r"\b(?:PROG|CO|CW|NF)-\d+\b")
 HUNK = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)")
 SEPARATORS = {"&&", "||", ";", "|", "&"}
+PLACEHOLDER = "SUBSTITUTION_"
+PLACEHOLDER_REF = re.compile(rf"{PLACEHOLDER}(\d+)")
 PR_CALL = re.compile(r"gh\s+pr\s+(?:create|ready)")
 
 
@@ -23,23 +25,99 @@ def git(repo, *args):
     ).stdout
 
 
+def heredoc_delimiters(tokens):
+    for index, token in enumerate(tokens[:-1]):
+        if token == "<<":
+            word = tokens[index + 1]
+            if word.startswith("-"):
+                yield word[1:], True
+            else:
+                yield word, False
+
+
+def split_substitutions(line):
+    outer = []
+    bodies = []
+    depth = 0
+    in_single = in_double = False
+    index = 0
+    while index < len(line):
+        char = line[index]
+        if char == "\\" and not in_single:
+            chunk = line[index : index + 2]
+            index += 2
+        elif depth == 0 and not in_single and line.startswith("$(", index):
+            depth = 1
+            bodies.append("")
+            outer.append(f"{PLACEHOLDER}{len(bodies) - 1}")
+            index += 2
+            continue
+        else:
+            chunk = char
+            index += 1
+            if char == "'" and not in_double:
+                in_single = not in_single
+            elif char == '"' and not in_single:
+                in_double = not in_double
+            elif depth and not in_single and char == "(":
+                depth += 1
+            elif depth and not in_single and char == ")":
+                depth -= 1
+                if depth == 0:
+                    continue
+        if depth:
+            bodies[-1] += chunk
+        else:
+            outer.append(chunk)
+    if depth:
+        raise ValueError("unclosed command substitution")
+    return "".join(outer), bodies
+
+
+def line_tokens(line):
+    outer, bodies = split_substitutions(line)
+    return list(shlex.shlex(outer, posix=True, punctuation_chars=True)), bodies
+
+
+def line_segments(line):
+    return line_segments_of(*line_tokens(line))
+
+
+def line_segments_of(tokens, bodies):
+    current = []
+    for token in [*tokens, None]:
+        if token is None or token in SEPARATORS:
+            for body in bodies_in(current, bodies):
+                yield from line_segments(body)
+            yield current
+            current = []
+        else:
+            current.append(token)
+
+
+def bodies_in(tokens, bodies):
+    for token in tokens:
+        for match in PLACEHOLDER_REF.finditer(token):
+            yield bodies[int(match.group(1))]
+
+
 def segments(command):
+    pending = []
     for line in command.splitlines():
+        if pending:
+            delimiter, strip_tabs = pending[0]
+            if (line.lstrip("\t") if strip_tabs else line) == delimiter:
+                pending.pop(0)
+            continue
         try:
-            lexer = shlex.shlex(line, posix=True, punctuation_chars=True)
-            tokens = list(lexer)
+            tokens, bodies = line_tokens(line)
+            found = list(line_segments_of(tokens, bodies))
         except ValueError:
             if PR_CALL.search(line):
                 raise UnparseablePrCommand(line)
             continue
-        current = []
-        for token in tokens:
-            if token in SEPARATORS:
-                yield current
-                current = []
-            else:
-                current.append(token)
-        yield current
+        pending.extend(heredoc_delimiters(tokens))
+        yield from found
 
 
 def repo_slug(value):
