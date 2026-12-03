@@ -163,12 +163,13 @@ def local_facts(entry: dict[str, Any]) -> workflow.WorktreeFacts:
     return workflow.WorktreeFacts(exists=True, dirty=dirty, commits_ahead=ahead)
 
 
-def pr_state(path: Path, branch: str) -> str | None:
-    listed = subprocess.run(["gh", "pr", "list", "--head", branch, "--state", "all", "--json", "state"], cwd=path, capture_output=True, text=True)
+def pr_head(path: Path, branch: str) -> tuple[str | None, str | None]:
+    listed = subprocess.run(["gh", "pr", "list", "--head", branch, "--state", "all", "--json", "state,headRefOid"], cwd=path, capture_output=True, text=True)
     if listed.returncode != 0:
-        return None
-    states = [pr["state"] for pr in json.loads(listed.stdout)]
-    return "OPEN" if "OPEN" in states else next(iter(states), None)
+        return None, None
+    prs = json.loads(listed.stdout)
+    chosen = next((pr for pr in prs if pr["state"] == "OPEN"), next(iter(prs), None))
+    return (chosen["state"], chosen.get("headRefOid")) if chosen else (None, None)
 
 
 def pr_facts(entry: dict[str, Any]) -> workflow.WorktreeFacts:
@@ -177,13 +178,20 @@ def pr_facts(entry: dict[str, Any]) -> workflow.WorktreeFacts:
         return workflow.WorktreeFacts(exists=False, dirty=False, commits_ahead=0)
     branch = entry["branch"]
     remote = f"origin/{branch}"
+    state, head_oid = pr_head(path, branch)
     has_remote = run_git(path, "rev-parse", "--verify", "-q", f"refs/remotes/{remote}").returncode == 0
-    ahead = int(git(path, "rev-list", "--count", f"{remote}..{branch}")) if has_remote else 0
+    if has_remote:
+        ahead = int(git(path, "rev-list", "--count", f"{remote}..{branch}"))
+    elif state in ("MERGED", "CLOSED") and head_oid:
+        has_remote = True
+        ahead = 0 if git(path, "rev-parse", branch) == head_oid else 1
+    else:
+        ahead = 0
     return workflow.WorktreeFacts(
         exists=True,
         dirty=bool(git(path, "status", "--porcelain")),
         commits_ahead=ahead,
-        pr_state=pr_state(path, branch),
+        pr_state=state,
         has_remote_branch=has_remote,
     )
 
@@ -195,7 +203,7 @@ def remove_worktree(entry: dict[str, Any], landing: workflow.Landing) -> str | N
     removed = run_git(main, "worktree", "remove", str(path))
     if removed.returncode != 0:
         return removed.stderr.strip()
-    deleted = run_git(main, "branch", landing.branch_delete_flag, entry["branch"])
+    deleted = run_git(main, "branch", "-D", entry["branch"])
     if deleted.returncode != 0:
         return f"the worktree is removed, but the branch delete failed: {deleted.stderr.strip()}"
     return None

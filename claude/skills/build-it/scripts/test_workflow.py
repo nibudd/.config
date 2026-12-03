@@ -1248,7 +1248,7 @@ def init_pushed_task(tmp_path: Path, pr_state: str, landing: str | None = None):
     stub_dir = tmp_path / "stub"
     stub_dir.mkdir()
     stub = stub_dir / "gh"
-    stub.write_text('#!/bin/sh\nif [ -n "$GH_PR_STATE" ]; then echo "[{\\"state\\": \\"$GH_PR_STATE\\"}]"; else echo "[]"; fi\n')
+    stub.write_text('#!/bin/sh\nif [ -n "$GH_PR_STATE" ]; then echo "[{\\"state\\": \\"$GH_PR_STATE\\", \\"headRefOid\\": \\"$GH_HEAD_OID\\"}]"; else echo "[]"; fi\n')
     stub.chmod(0o755)
     return main, work, worktree, stub_dir
 
@@ -1337,3 +1337,26 @@ def test_cleanup_hook_stays_silent_for_an_open_pr(tmp_path):
 def test_cleanup_hook_is_registered_under_session_start():
     commands = [h["command"] for group in json.loads(SETTINGS.read_text())["hooks"]["SessionStart"] for h in group["hooks"]]
     assert "$HOME/.claude/hooks/worktree-cleanup.sh" in commands
+
+
+@pytest.mark.parametrize(("pruned_tip_matches", "action"), [(True, "removed"), (False, "kept")])
+def test_cli_cleanup_merged_handles_a_pruned_remote_branch(tmp_path, pruned_tip_matches, action):
+    main, work, worktree, stub_dir = init_pushed_task(tmp_path, "MERGED")
+    tip = git_run(worktree, "rev-parse", "CW-1/x").strip()
+    git_run(worktree, "update-ref", "-d", "refs/remotes/origin/CW-1/x")
+    head = tip if pruned_tip_matches else "0" * 40
+    env = {**os.environ, "BI_WORK_ROOT": str(work), "PATH": f"{stub_dir}:{os.environ['PATH']}", "GH_PR_STATE": "MERGED", "GH_HEAD_OID": head}
+    done = subprocess.run([sys.executable, str(BI), "cleanup", "--merged"], capture_output=True, text=True, env=env)
+    (entry,) = json.loads(done.stdout)
+    assert entry["action"] == action
+
+
+def test_cli_cleanup_deletes_the_branch_when_the_main_checkout_is_off_base(tmp_path):
+    main, work, worktree = init_landed_task(tmp_path)
+    (worktree / "f.txt").write_text("x")
+    git_run(worktree, "add", "f.txt")
+    git_run(worktree, "commit", "-qm", "work")
+    git_run(main, "checkout", "-q", "-b", "elsewhere")
+    git_run(main, "fetch", "-q", ".", "CW-1/x:main")
+    assert cleanup_entry(work)["action"] == "removed"
+    assert branches(main) == ""

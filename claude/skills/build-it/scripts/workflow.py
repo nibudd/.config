@@ -174,8 +174,6 @@ class WorktreeFacts:
 
 
 class Landing(ABC):
-    branch_delete_flag: str
-
     def decide(self, facts: WorktreeFacts) -> tuple[str, str | None]:
         if not facts.exists:
             return "skipped", "the worktree is already gone"
@@ -187,8 +185,6 @@ class Landing(ABC):
 
 
 class LocalLanding(Landing):
-    branch_delete_flag = "-d"
-
     def keep_reason(self, facts: WorktreeFacts) -> str | None:
         if facts.commits_ahead:
             return f"the branch has {facts.commits_ahead} commit(s) that are not on the base branch"
@@ -196,8 +192,6 @@ class LocalLanding(Landing):
 
 
 class PrLanding(Landing):
-    branch_delete_flag = "-D"
-
     def keep_reason(self, facts: WorktreeFacts) -> str | None:
         if facts.pr_state is None:
             return "the branch has no pull request"
