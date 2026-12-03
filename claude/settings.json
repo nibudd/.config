@@ -1,8 +1,8 @@
 {
-  "model": "opus[1m]",
   "env": {
     "MCP_TIMEOUT": "60000"
   },
+  "model": "opus[1m]",
   "hooks": {
     "SessionStart": [
       {
@@ -36,15 +36,15 @@
         "hooks": [
           {
             "type": "command",
+            "command": "$HOME/.claude/hooks/pr-prose-gate.py",
             "if": "Bash(gh pr create*)",
-            "onFailure": "block",
-            "command": "$HOME/.claude/hooks/pr-prose-gate.py"
+            "onFailure": "block"
           },
           {
             "type": "command",
+            "command": "$HOME/.claude/hooks/pr-prose-gate.py",
             "if": "Bash(gh pr ready*)",
-            "onFailure": "block",
-            "command": "$HOME/.claude/hooks/pr-prose-gate.py"
+            "onFailure": "block"
           }
         ]
       }
@@ -78,5 +78,10 @@
   "modelSettings": {
     "claude-opus-5-5": {}
   },
-  "skipAutoPermissionPrompt": true
+  "skipAutoPermissionPrompt": true,
+  "voiceEnabled": true,
+  "voice": {
+    "enabled": true,
+    "mode": "hold"
+  }
 }
