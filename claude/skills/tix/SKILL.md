@@ -1,11 +1,11 @@
 ---
 name: tix
-description: Use for personal tickets in nibudd/.claude-work. A personal ticket is a task for a side project or a personal project, for example the build-it TUI or the home Plex server. Use it to create, find, claim, update, comment on, or close one. Also use it when the user asks what to work on next in a personal project. Do not use for Jira tickets.
+description: Use for tickets in nibudd/.claude-work. A ticket is a task for a side project, a personal project, or work that has no Jira ticket, for example the build-it TUI, the home Plex server, or a work tool. Use it to create, find, claim, update, comment on, or close one. Also use it when the user asks what to work on next in one of these projects. Do not use for work that has a Jira ticket.
 ---
 
-# Personal tickets (tix)
+# Tickets (tix)
 
-Personal tickets are GitHub issues in the private repo `nibudd/.claude-work`. The `tix` CLI reads and writes them and checks each label value before the write. A GitHub Action on the repo also repairs labels after every change.
+Tickets are GitHub issues in the private repo `nibudd/.claude-work`. The `tix` CLI reads and writes them and checks each label value before the write. A GitHub Action on the repo also repairs labels after every change.
 
 ## Find the CLI
 
@@ -25,6 +25,7 @@ Each open ticket has exactly one label for each prefix:
 |---|---|
 | `project:` | Get the current list with `gh label list -R nibudd/.claude-work --search project:`. Examples: `tui`, `plex`. |
 | `priority:` | `high`, `med`, `low` |
+| `sphere:` | `personal` for the user's own projects. `work` for work that is not tracked in Jira. |
 | `author:` | `nibudd` when the user wrote the ticket text. `agent` when you wrote it. |
 | `status:` | `to-do`, `in-progress`. Only open tickets have a status. |
 
@@ -49,16 +50,16 @@ Use `--json` when you parse the output.
 Write:
 
 ```sh
-tix new --title "Add a task picker" --project tui --priority med --author agent --body-file /path/to/body.md
+tix new --title "Add a task picker" --project tui --sphere personal --priority med --author agent --body-file /path/to/body.md
 tix set 12 status in-progress             # claim the ticket before you start work
-tix set 12 priority high                  # also: project, author
+tix set 12 priority high                  # also: project, sphere, author
 tix comment 12 "Picker works. The filter is still slow with 500 tasks."
 tix done 12 --comment "Merged in the config repo."
 tix scrap 12 --comment "The user does not need this now."
 tix reopen 12                             # sets status:to-do
 ```
 
-`tix new` requires all of `--title`, `--project`, `--priority`, `--author`, and one of `--body` or `--body-file`. It sets `status:to-do` and prints the issue URL.
+`tix new` requires all of `--title`, `--project`, `--sphere`, `--priority`, `--author`, and one of `--body` or `--body-file`. It sets `status:to-do` and prints the issue URL.
 
 ## Exit codes
 
@@ -80,11 +81,11 @@ Use `gh` with `-R nibudd/.claude-work` and obey the same label rules:
 
 ```sh
 gh issue create -R nibudd/.claude-work --title "..." --body "..." \
-  --label project:tui --label priority:med --label author:agent --label status:to-do
+  --label project:tui --label sphere:personal --label priority:med --label author:agent --label status:to-do
 gh issue edit 12 -R nibudd/.claude-work --remove-label status:to-do --add-label status:in-progress
 gh issue close 12 -R nibudd/.claude-work --reason completed --comment "..."
 gh issue close 12 -R nibudd/.claude-work --reason "not planned" --comment "..."
 gh issue list -R nibudd/.claude-work --label project:tui --json number,title,labels
 ```
 
-If you add a label with the same prefix as an existing label, the Action removes the old label. If you omit `project:`, `priority:`, or `author:`, the Action adds a comment that names the missing prefix. Then add the label.
+If you add a label with the same prefix as an existing label, the Action removes the old label. If you omit `project:`, `sphere:`, `priority:`, or `author:`, the Action adds a comment that names the missing prefix. Then add the label.
