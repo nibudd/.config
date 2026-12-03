@@ -11,6 +11,7 @@ import os
 import shutil
 import subprocess
 import sys
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -162,6 +163,31 @@ def local_facts(entry: dict[str, Any]) -> workflow.WorktreeFacts:
     return workflow.WorktreeFacts(exists=True, dirty=dirty, commits_ahead=ahead)
 
 
+def pr_state(path: Path, branch: str) -> str | None:
+    listed = subprocess.run(["gh", "pr", "list", "--head", branch, "--state", "all", "--json", "state"], cwd=path, capture_output=True, text=True)
+    if listed.returncode != 0:
+        return None
+    states = [pr["state"] for pr in json.loads(listed.stdout)]
+    return "OPEN" if "OPEN" in states else next(iter(states), None)
+
+
+def pr_facts(entry: dict[str, Any]) -> workflow.WorktreeFacts:
+    path = Path(entry["path"])
+    if not path.exists():
+        return workflow.WorktreeFacts(exists=False, dirty=False, commits_ahead=0)
+    branch = entry["branch"]
+    remote = f"origin/{branch}"
+    has_remote = run_git(path, "rev-parse", "--verify", "-q", f"refs/remotes/{remote}").returncode == 0
+    ahead = int(git(path, "rev-list", "--count", f"{remote}..{branch}")) if has_remote else 0
+    return workflow.WorktreeFacts(
+        exists=True,
+        dirty=bool(git(path, "status", "--porcelain")),
+        commits_ahead=ahead,
+        pr_state=pr_state(path, branch),
+        has_remote_branch=has_remote,
+    )
+
+
 def remove_worktree(entry: dict[str, Any], landing: workflow.Landing) -> str | None:
     path = Path(entry["path"])
     common = Path(git(path, "rev-parse", "--path-format=absolute", "--git-common-dir"))
@@ -183,15 +209,29 @@ def clean_entry(entry: dict[str, Any], landing: workflow.Landing, facts: workflo
     return {"path": entry["path"], "branch": entry["branch"], "action": action, "reason": reason}
 
 
-def cmd_cleanup(args: argparse.Namespace) -> int:
-    state = read_yaml(task_dir(args.key) / "state.yaml", {})
-    landing = workflow.LocalLanding()
+def clean_repos(state: dict[str, Any], landing: workflow.Landing, facts_of: Callable[[dict[str, Any]], workflow.WorktreeFacts]) -> list[dict[str, Any]]:
     results = []
     for entry in state.get("repos", []):
         if "base" not in entry:
             results.append({"path": entry["path"], "branch": entry["branch"], "action": "skipped", "reason": "not a worktree of this task"})
         else:
-            results.append(clean_entry(entry, landing, local_facts(entry)))
+            results.append(clean_entry(entry, landing, facts_of(entry)))
+    return results
+
+
+def finished_pr_states() -> list[dict[str, Any]]:
+    states = (read_yaml(path, {}) for path in sorted(work_root().glob("*/state.yaml")))
+    return [state for state in states if state.get("state") == "done" and state.get("landing") in (None, "pr")]
+
+
+def cmd_cleanup(args: argparse.Namespace) -> int:
+    if args.merged:
+        results = [r for state in finished_pr_states() for r in clean_repos(state, workflow.PrLanding(), pr_facts)]
+    elif args.key:
+        state = read_yaml(task_dir(args.key) / "state.yaml", {})
+        results = clean_repos(state, workflow.LocalLanding(), local_facts)
+    else:
+        raise SystemExit("cleanup needs a key or --merged")
     print(json.dumps(results))
     return 0
 
@@ -370,7 +410,8 @@ def main() -> int:
     setter.add_argument("value")
     setter.set_defaults(func=cmd_set)
     cleanup = sub.add_parser("cleanup")
-    cleanup.add_argument("key")
+    cleanup.add_argument("key", nargs="?")
+    cleanup.add_argument("--merged", action="store_true")
     cleanup.set_defaults(func=cmd_cleanup)
     trans = sub.add_parser("transition")
     trans.add_argument("key")

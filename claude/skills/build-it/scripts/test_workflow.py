@@ -1213,3 +1213,98 @@ def test_cli_cleanup_skips_entries_it_must_not_touch(tmp_path, repo):
     entry = cleanup_entry(work)
     assert entry["action"] == "skipped"
     assert repo.exists()
+
+
+@pytest.mark.parametrize(
+    ("facts", "expected"),
+    [
+        (workflow.WorktreeFacts(exists=False, dirty=False, commits_ahead=0), ("skipped", "the worktree is already gone")),
+        (workflow.WorktreeFacts(exists=True, dirty=True, commits_ahead=0, pr_state="MERGED"), ("kept", "the worktree has uncommitted changes")),
+        (workflow.WorktreeFacts(exists=True, dirty=False, commits_ahead=0, pr_state=None), ("kept", "the branch has no pull request")),
+        (workflow.WorktreeFacts(exists=True, dirty=False, commits_ahead=0, pr_state="OPEN"), ("kept", "the pull request is open")),
+        (workflow.WorktreeFacts(exists=True, dirty=False, commits_ahead=0, pr_state="MERGED", has_remote_branch=False), ("kept", "the branch was never pushed to origin")),
+        (workflow.WorktreeFacts(exists=True, dirty=False, commits_ahead=2, pr_state="CLOSED"), ("kept", "the branch has 2 commit(s) that are not on origin")),
+        (workflow.WorktreeFacts(exists=True, dirty=False, commits_ahead=0, pr_state="MERGED"), ("removed", None)),
+        (workflow.WorktreeFacts(exists=True, dirty=False, commits_ahead=0, pr_state="CLOSED"), ("removed", None)),
+    ],
+)
+def test_pr_landing_keep_reason(facts, expected):
+    assert workflow.PrLanding().decide(facts) == expected
+
+
+def init_pushed_task(tmp_path: Path, pr_state: str, landing: str | None = None):
+    main, work, worktree = init_landed_task(tmp_path)
+    origin = tmp_path / "origin.git"
+    subprocess.run(["git", "init", "-q", "--bare", str(origin)], check=True)
+    git_run(main, "remote", "add", "origin", str(origin))
+    (worktree / "f.txt").write_text("x")
+    git_run(worktree, "add", "f.txt")
+    git_run(worktree, "commit", "-qm", "work")
+    git_run(worktree, "push", "-q", "origin", "CW-1/x")
+    state_path = work / "CW-1" / "state.yaml"
+    state = yaml.safe_load(state_path.read_text())
+    state.update(state="done", landing=landing)
+    state_path.write_text(yaml.safe_dump(state))
+    stub_dir = tmp_path / "stub"
+    stub_dir.mkdir()
+    stub = stub_dir / "gh"
+    stub.write_text('#!/bin/sh\nif [ -n "$GH_PR_STATE" ]; then echo "[{\\"state\\": \\"$GH_PR_STATE\\"}]"; else echo "[]"; fi\n')
+    stub.chmod(0o755)
+    return main, work, worktree, stub_dir
+
+
+def sweep(work: Path, stub_dir: Path, pr_state: str) -> list[dict]:
+    env = {**os.environ, "BI_WORK_ROOT": str(work), "PATH": f"{stub_dir}:{os.environ['PATH']}", "GH_PR_STATE": pr_state}
+    done = subprocess.run([sys.executable, str(BI), "cleanup", "--merged"], capture_output=True, text=True, env=env)
+    assert done.returncode == 0, done.stderr
+    return json.loads(done.stdout)
+
+
+@pytest.mark.parametrize("landing", [None, "pr"])
+def test_cli_cleanup_merged_removes_a_merged_worktree(tmp_path, landing):
+    main, work, worktree, stub_dir = init_pushed_task(tmp_path, "MERGED", landing)
+    git_run(worktree, "commit", "-qm", "squash leaves this off main", "--allow-empty")
+    git_run(worktree, "push", "-q", "origin", "CW-1/x")
+    (entry,) = sweep(work, stub_dir, "MERGED")
+    assert entry["action"] == "removed"
+    assert not worktree.exists()
+    assert branches(main) == ""
+
+
+def test_cli_cleanup_merged_keeps_an_open_pr(tmp_path):
+    main, work, worktree, stub_dir = init_pushed_task(tmp_path, "OPEN")
+    (entry,) = sweep(work, stub_dir, "OPEN")
+    assert entry["action"] == "kept"
+    assert "open" in entry["reason"]
+    assert worktree.exists()
+    assert branches(main) != ""
+
+
+def test_cli_cleanup_merged_ignores_tasks_it_must_not_sweep(tmp_path):
+    main, work, worktree, stub_dir = init_pushed_task(tmp_path, "MERGED", "local")
+    assert sweep(work, stub_dir, "MERGED") == []
+    state_path = work / "CW-1" / "state.yaml"
+    state = yaml.safe_load(state_path.read_text())
+    state.update(state="implement", landing=None)
+    state_path.write_text(yaml.safe_dump(state))
+    assert sweep(work, stub_dir, "MERGED") == []
+    assert worktree.exists()
+
+
+def test_cli_cleanup_merged_handles_each_repo_of_a_task_on_its_own(tmp_path):
+    main, work, worktree, stub_dir = init_pushed_task(tmp_path, "MERGED")
+    other = tmp_path / "other"
+    subprocess.run(["git", "init", "-q", "-b", "main", str(other)], check=True)
+    git_run(other, "commit", "-qm", "base", "--allow-empty")
+    other_tree = tmp_path / "other-worktrees" / "CW-1_x"
+    git_run(other, "worktree", "add", "-q", "-b", "CW-1/x", str(other_tree))
+    state_path = work / "CW-1" / "state.yaml"
+    state = yaml.safe_load(state_path.read_text())
+    state["repos"].append({"path": str(other_tree), "branch": "CW-1/x", "base": "main"})
+    state_path.write_text(yaml.safe_dump(state))
+    stub = stub_dir / "gh"
+    stub.write_text('#!/bin/sh\nif [ "$(basename "$PWD")" = CW-1_x ] && [ "$(basename "$(dirname "$PWD")")" = other-worktrees ]; then echo \'[{"state": "OPEN"}]\'; else echo \'[{"state": "MERGED"}]\'; fi\n')
+    results = {r["path"]: r["action"] for r in sweep(work, stub_dir, "MERGED")}
+    assert results == {str(worktree): "removed", str(other_tree): "kept"}
+    assert not worktree.exists()
+    assert other_tree.exists()

@@ -169,6 +169,8 @@ class WorktreeFacts:
     exists: bool
     dirty: bool
     commits_ahead: int
+    pr_state: str | None = None
+    has_remote_branch: bool = True
 
 
 class Landing(ABC):
@@ -190,6 +192,21 @@ class LocalLanding(Landing):
     def keep_reason(self, facts: WorktreeFacts) -> str | None:
         if facts.commits_ahead:
             return f"the branch has {facts.commits_ahead} commit(s) that are not on the base branch"
+        return None
+
+
+class PrLanding(Landing):
+    branch_delete_flag = "-D"
+
+    def keep_reason(self, facts: WorktreeFacts) -> str | None:
+        if facts.pr_state is None:
+            return "the branch has no pull request"
+        if facts.pr_state == "OPEN":
+            return "the pull request is open"
+        if not facts.has_remote_branch:
+            return "the branch was never pushed to origin"
+        if facts.commits_ahead:
+            return f"the branch has {facts.commits_ahead} commit(s) that are not on origin"
         return None
 
 
