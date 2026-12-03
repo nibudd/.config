@@ -149,6 +149,53 @@ def copy_ignored_files(repo: Path, worktree: Path) -> None:
         shutil.copy2(repo / relative, target, follow_symlinks=False)
 
 
+def run_git(repo: Path, *args: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True)
+
+
+def local_facts(entry: dict[str, Any]) -> workflow.WorktreeFacts:
+    path = Path(entry["path"])
+    if not path.exists():
+        return workflow.WorktreeFacts(exists=False, dirty=False, commits_ahead=0)
+    dirty = bool(git(path, "status", "--porcelain"))
+    ahead = int(git(path, "rev-list", "--count", f"{entry['base']}..{entry['branch']}"))
+    return workflow.WorktreeFacts(exists=True, dirty=dirty, commits_ahead=ahead)
+
+
+def remove_worktree(entry: dict[str, Any], landing: workflow.Landing) -> str | None:
+    path = Path(entry["path"])
+    common = Path(git(path, "rev-parse", "--path-format=absolute", "--git-common-dir"))
+    main = common.parent
+    removed = run_git(main, "worktree", "remove", str(path))
+    if removed.returncode != 0:
+        return removed.stderr.strip()
+    deleted = run_git(main, "branch", landing.branch_delete_flag, entry["branch"])
+    if deleted.returncode != 0:
+        return f"the worktree is removed, but the branch delete failed: {deleted.stderr.strip()}"
+    return None
+
+
+def clean_entry(entry: dict[str, Any], landing: workflow.Landing, facts: workflow.WorktreeFacts) -> dict[str, Any]:
+    action, reason = landing.decide(facts)
+    if action == "removed":
+        error = remove_worktree(entry, landing)
+        action, reason = ("kept", error) if error else ("removed", None)
+    return {"path": entry["path"], "branch": entry["branch"], "action": action, "reason": reason}
+
+
+def cmd_cleanup(args: argparse.Namespace) -> int:
+    state = read_yaml(task_dir(args.key) / "state.yaml", {})
+    landing = workflow.LocalLanding()
+    results = []
+    for entry in state.get("repos", []):
+        if "base" not in entry:
+            results.append({"path": entry["path"], "branch": entry["branch"], "action": "skipped", "reason": "not a worktree of this task"})
+        else:
+            results.append(clean_entry(entry, landing, local_facts(entry)))
+    print(json.dumps(results))
+    return 0
+
+
 def cmd_next_id(args: argparse.Namespace) -> int:
     ids = set().union(*(f.defined_ids() for f in load(task_dir(args.key))))
     print(workflow.next_id(ids, args.prefix))
@@ -322,6 +369,9 @@ def main() -> int:
     setter.add_argument("field", choices=sorted(workflow.SETTABLE))
     setter.add_argument("value")
     setter.set_defaults(func=cmd_set)
+    cleanup = sub.add_parser("cleanup")
+    cleanup.add_argument("key")
+    cleanup.set_defaults(func=cmd_cleanup)
     trans = sub.add_parser("transition")
     trans.add_argument("key")
     trans.add_argument("guard")

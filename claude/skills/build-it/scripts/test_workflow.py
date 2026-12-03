@@ -1118,3 +1118,98 @@ def test_cli_deck_rejects_bad_content(tmp_path, repo):
     (work / key / "deck-content.json").write_text("{not json")
     result = bi(work, "deck", key)
     assert result.returncode == 1 and "not valid JSON" in result.stderr
+
+
+@pytest.mark.parametrize(
+    ("facts", "expected"),
+    [
+        (workflow.WorktreeFacts(exists=False, dirty=True, commits_ahead=3), ("skipped", "the worktree is already gone")),
+        (workflow.WorktreeFacts(exists=True, dirty=True, commits_ahead=0), ("kept", "the worktree has uncommitted changes")),
+        (workflow.WorktreeFacts(exists=True, dirty=False, commits_ahead=2), ("kept", "the branch has 2 commit(s) that are not on the base branch")),
+        (workflow.WorktreeFacts(exists=True, dirty=False, commits_ahead=0), ("removed", None)),
+    ],
+)
+def test_local_landing_keep_reason(facts, expected):
+    assert workflow.LocalLanding().decide(facts) == expected
+
+
+def git_run(path: Path, *args: str) -> str:
+    done = subprocess.run(["git", "-C", str(path), "-c", "user.name=t", "-c", "user.email=t@e", *args], capture_output=True, text=True, check=True)
+    return done.stdout.strip()
+
+
+def init_landed_task(tmp_path: Path, init_extra: list[str] | None = None):
+    main = tmp_path / "platform"
+    subprocess.run(["git", "init", "-q", "-b", "main", str(main)], check=True)
+    (main / ".gitignore").write_text(".claude/\n")
+    (main / ".claude").mkdir()
+    (main / ".claude" / "settings.local.json").write_text("{}")
+    git_run(main, "add", ".gitignore")
+    git_run(main, "commit", "-qm", "base")
+    work = tmp_path / "work"
+    init = bi(work, "init", "--repo", str(main), "--ticket", "CW-1", "--worktree", "CW-1/x")
+    assert init.returncode == 0, init.stderr
+    worktree = tmp_path / "platform-worktrees" / "CW-1_x"
+    return main, work, worktree
+
+
+def cleanup_entry(work: Path) -> dict:
+    done = bi(work, "cleanup", "CW-1")
+    assert done.returncode == 0, done.stderr
+    (entry,) = json.loads(done.stdout)
+    return entry
+
+
+def branches(main: Path) -> str:
+    return git_run(main, "branch", "--list", "CW-1/x")
+
+
+def test_cli_cleanup_removes_a_landed_worktree(tmp_path):
+    main, work, worktree = init_landed_task(tmp_path)
+    (worktree / "f.txt").write_text("x")
+    git_run(worktree, "add", "f.txt")
+    git_run(worktree, "commit", "-qm", "work")
+    git_run(main, "merge", "-q", "--ff-only", "CW-1/x")
+    before = (work / "CW-1" / "state.yaml").read_text()
+    entry = cleanup_entry(work)
+    assert entry["action"] == "removed"
+    assert not worktree.exists()
+    assert str(worktree.resolve()) not in git_run(main, "worktree", "list")
+    assert branches(main) == ""
+    assert (work / "CW-1" / "state.yaml").read_text() == before
+    assert cleanup_entry(work)["action"] == "skipped"
+
+
+def make_tracked_edit(worktree: Path, main: Path) -> None:
+    (worktree / ".gitignore").write_text("changed\n")
+
+
+def make_untracked_file(worktree: Path, main: Path) -> None:
+    (worktree / "new.txt").write_text("x")
+
+
+def make_unlanded_commit(worktree: Path, main: Path) -> None:
+    git_run(worktree, "commit", "-qm", "unlanded", "--allow-empty")
+
+
+@pytest.mark.parametrize(
+    ("make_unsafe", "cause"),
+    [(make_tracked_edit, "uncommitted"), (make_untracked_file, "uncommitted"), (make_unlanded_commit, "not on the base")],
+)
+def test_cli_cleanup_keeps_an_unsafe_worktree(tmp_path, make_unsafe, cause):
+    main, work, worktree = init_landed_task(tmp_path)
+    make_unsafe(worktree, main)
+    entry = cleanup_entry(work)
+    assert entry["action"] == "kept"
+    assert cause in entry["reason"]
+    assert worktree.exists()
+    assert branches(main) != ""
+
+
+def test_cli_cleanup_skips_entries_it_must_not_touch(tmp_path, repo):
+    commit_once(repo)
+    work = tmp_path / "work"
+    assert bi(work, "init", "--repo", str(repo), "--ticket", "CW-1").returncode == 0
+    entry = cleanup_entry(work)
+    assert entry["action"] == "skipped"
+    assert repo.exists()

@@ -164,6 +164,35 @@ def worktree_path(repo: Path, branch: str) -> Path:
     return repo.parent / f"{repo.name}-worktrees" / branch.replace("/", "_")
 
 
+@dataclass(frozen=True)
+class WorktreeFacts:
+    exists: bool
+    dirty: bool
+    commits_ahead: int
+
+
+class Landing(ABC):
+    branch_delete_flag: str
+
+    def decide(self, facts: WorktreeFacts) -> tuple[str, str | None]:
+        if not facts.exists:
+            return "skipped", "the worktree is already gone"
+        reason = "the worktree has uncommitted changes" if facts.dirty else self.keep_reason(facts)
+        return ("kept", reason) if reason else ("removed", None)
+
+    @abstractmethod
+    def keep_reason(self, facts: WorktreeFacts) -> str | None: ...
+
+
+class LocalLanding(Landing):
+    branch_delete_flag = "-d"
+
+    def keep_reason(self, facts: WorktreeFacts) -> str | None:
+        if facts.commits_ahead:
+            return f"the branch has {facts.commits_ahead} commit(s) that are not on the base branch"
+        return None
+
+
 def is_default_branch(branch: str, origin_head: str | None) -> bool:
     if origin_head:
         return branch == origin_head
