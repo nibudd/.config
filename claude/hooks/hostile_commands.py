@@ -73,4 +73,24 @@ HOSTILE_COMMANDS = [
         "echo SUBSTITUTION_0 && gh pr create --draft",
         [("echo", "SUBSTITUTION_0"), ("gh", "pr", "create")],
     ),
+    HostileCommand(
+        "quoted-commit-text",
+        'echo "git commit -m x"',
+        [("echo", "git commit -m x")],
+    ),
+    HostileCommand(
+        "heredoc-commit-text",
+        "cat <<'EOF'\ngit commit -m x\nEOF",
+        [("cat",)],
+    ),
+    HostileCommand(
+        "git-dash-c-commit",
+        "git -C /tmp commit -m x",
+        [("git", "-C", "/tmp", "commit", "-m")],
+    ),
+    HostileCommand(
+        "harness-commit-heredoc",
+        "git commit -m \"$(cat <<'EOF'\nFix the parser's join\n\nBody\nEOF\n)\"",
+        [("git", "commit", "-m"), ("cat",)],
+    ),
 ]
