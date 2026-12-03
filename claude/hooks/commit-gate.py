@@ -2,7 +2,9 @@
 import json
 import os
 import re
+import subprocess
 import sys
+from pathlib import Path
 from typing import NamedTuple
 
 from shell_commands import (
@@ -153,14 +155,33 @@ def commit_findings(commit):
         yield from message_findings(commit.message)
 
 
+def is_git_repo(repo):
+    return (
+        subprocess.run(
+            ["git", "-C", repo, "rev-parse", "--git-dir"], capture_output=True
+        ).returncode
+        == 0
+    )
+
+
+def code_check_findings(repo):
+    if not is_git_repo(repo):
+        return
+    checker = Path(__file__).with_name("code_checks.py")
+    result = subprocess.run(
+        [sys.executable, str(checker), "--check", repo], capture_output=True, text=True
+    )
+    if result.returncode:
+        yield f"code checks found problems in {repo}:\n{result.stdout.strip()}"
+
+
 def main():
     event = json.load(sys.stdin)
     try:
-        found = [
-            finding
-            for commit in commits(event["cwd"], event["tool_input"]["command"])
-            for finding in commit_findings(commit)
-        ]
+        found_commits = list(commits(event["cwd"], event["tool_input"]["command"]))
+        found = [finding for commit in found_commits for finding in commit_findings(commit)]
+        for repo in dict.fromkeys(commit.repo for commit in found_commits):
+            found.extend(code_check_findings(repo))
     except UnparseableCommand:
         found = [f"cannot parse the command. Run the commit as a plain line. {PLAIN_FORM}"]
     if not found:

@@ -3,6 +3,11 @@
     "MCP_TIMEOUT": "60000"
   },
   "model": "opus[1m]",
+  "attribution": {
+    "commit": "",
+    "pr": "",
+    "sessionUrl": false
+  },
   "hooks": {
     "SessionStart": [
       {
@@ -34,6 +39,20 @@
       {
         "matcher": "Bash",
         "hooks": [
+          {
+            "type": "command",
+            "command": "$HOME/.claude/hooks/commit-gate.py",
+            "if": "Bash(git commit*)",
+            "onFailure": "block",
+            "timeout": 600
+          },
+          {
+            "type": "command",
+            "command": "$HOME/.claude/hooks/commit-gate.py",
+            "if": "Bash(git -C * commit*)",
+            "onFailure": "block",
+            "timeout": 600
+          },
           {
             "type": "command",
             "command": "$HOME/.claude/hooks/pr-prose-gate.py",

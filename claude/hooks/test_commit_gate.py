@@ -134,3 +134,50 @@ def test_hook_finds_commit_only_where_runs_hold_one(tmp_path, case):
         for run in case.runs
     )
     assert bool(list(gate.commits(str(tmp_path), case.line))) is expected
+
+
+def git(repo, *args):
+    subprocess.run(["git", "-C", str(repo), *args], check=True, capture_output=True)
+
+
+@pytest.fixture
+def profiled_repo(tmp_path):
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    git(repo, "init", "-q")
+    git(repo, "config", "user.email", "test@example.com")
+    git(repo, "config", "user.name", "test")
+    (repo / "a.py").write_text("one\ntwo\n")
+    git(repo, "add", ".")
+    git(repo, "commit", "-q", "-m", "base")
+    (repo / "a.py").write_text("one\nTWO\n")
+    (repo / ".git/info/exclude").write_text(".claude/\n")
+    profile = repo / ".claude/repo-profile.local.json"
+    profile.parent.mkdir()
+    profile.write_text(
+        json.dumps({"checks": [{"glob": "**/*.py", "lint": ["printf 'a.py:2: bad line\\n'"]}]})
+    )
+    return repo
+
+
+@pytest.mark.parametrize(
+    "form",
+    ["{cmd}", "cd {repo} && {cmd}", "git -C {repo} commit -m 'Fix it'", "cd {repo} && git commit --no-edit"],
+)
+def test_commit_blocks_on_code_check_findings(profiled_repo, tmp_path, form):
+    command = form.format(repo=profiled_repo, cmd="git commit -m 'Fix it'")
+    cwd = profiled_repo if form == "{cmd}" else tmp_path
+    result = run_hook(cwd, command)
+    assert result.returncode == 2
+    assert "a.py:2: bad line" in result.stderr
+
+
+def test_commit_passes_without_a_profile(profiled_repo):
+    (profiled_repo / ".claude/repo-profile.local.json").unlink()
+    assert run_hook(profiled_repo, "git commit -m 'Fix it'").returncode == 0
+
+
+def test_bad_subject_and_finding_report_in_one_block(profiled_repo):
+    result = run_hook(profiled_repo, f"git commit -m 'Fix it; {'x' * 60}'")
+    assert result.returncode == 2
+    assert "subject" in result.stderr and "a.py:2: bad line" in result.stderr
