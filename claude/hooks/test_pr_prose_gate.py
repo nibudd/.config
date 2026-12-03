@@ -213,3 +213,10 @@ def test_pr_call_in_command_substitution(repo_with_marker, tmp_path_factory):
         str(elsewhere),
         "owner/repo",
     )
+
+
+@pytest.mark.parametrize("target", ["$(git rev-parse --show-toplevel)", '"$(pwd)"'])
+def test_cd_into_substitution_keeps_cwd(repo_with_marker, target):
+    command = f"cd {target} && gh pr create --fill"
+    assert gate.pr_target(str(repo_with_marker), command) == (str(repo_with_marker), None)
+    assert run_hook(repo_with_marker, command) == 2

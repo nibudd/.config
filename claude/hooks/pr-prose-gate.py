@@ -10,8 +10,8 @@ MARKER = "TODO: Update Prose"
 TICKET_KEY = re.compile(r"\b(?:PROG|CO|CW|NF)-\d+\b")
 HUNK = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)")
 SEPARATORS = {"&&", "||", ";", "|", "&"}
-PLACEHOLDER = "SUBSTITUTION_"
-PLACEHOLDER_REF = re.compile(rf"{PLACEHOLDER}(\d+)")
+PLACEHOLDER_EDGE = "\ue000"
+PLACEHOLDER_REF = re.compile(rf"{PLACEHOLDER_EDGE}(\d+){PLACEHOLDER_EDGE}")
 PR_CALL = re.compile(r"gh\s+pr\s+(?:create|ready)")
 
 
@@ -49,7 +49,7 @@ def split_substitutions(line):
         elif depth == 0 and not in_single and line.startswith("$(", index):
             depth = 1
             bodies.append("")
-            outer.append(f"{PLACEHOLDER}{len(bodies) - 1}")
+            outer.append(f"{PLACEHOLDER_EDGE}{len(bodies) - 1}{PLACEHOLDER_EDGE}")
             index += 2
             continue
         else:
@@ -76,7 +76,9 @@ def split_substitutions(line):
 
 def line_tokens(line):
     outer, bodies = split_substitutions(line)
-    return list(shlex.shlex(outer, posix=True, punctuation_chars=True)), bodies
+    lexer = shlex.shlex(outer, posix=True, punctuation_chars=True)
+    lexer.wordchars += PLACEHOLDER_EDGE
+    return list(lexer), bodies
 
 
 def line_segments(line):
@@ -143,7 +145,11 @@ def pr_target(cwd, command):
     for tokens in segments(command):
         if tokens[:2] == ["gh", "pr"] and tokens[2:3] in (["create"], ["ready"]):
             return cwd, repo_flag(tokens[3:])
-        if tokens[:1] == ["cd"] and len(tokens) == 2:
+        if (
+            tokens[:1] == ["cd"]
+            and len(tokens) == 2
+            and not PLACEHOLDER_REF.search(tokens[1])
+        ):
             cwd = os.path.join(cwd, os.path.expanduser(tokens[1]))
     return None
 

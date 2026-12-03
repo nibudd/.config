@@ -63,4 +63,14 @@ HOSTILE_COMMANDS = [
         'echo "$(gh pr create --draft)"',
         [("echo",), ("gh", "pr", "create")],
     ),
+    HostileCommand(
+        "substitution-then-digit",
+        'echo "v$(date +%Y)1" && gh pr create --draft',
+        [("echo",), ("date", "+%Y"), ("gh", "pr", "create")],
+    ),
+    HostileCommand(
+        "literal-placeholder-text",
+        "echo SUBSTITUTION_0 && gh pr create --draft",
+        [("echo", "SUBSTITUTION_0"), ("gh", "pr", "create")],
+    ),
 ]
