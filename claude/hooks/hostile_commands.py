@@ -1,0 +1,66 @@
+from typing import NamedTuple
+
+
+class HostileCommand(NamedTuple):
+    id: str
+    line: str
+    runs: list[tuple[str, ...]]
+
+
+HOSTILE_COMMANDS = [
+    HostileCommand(
+        "quoted-argument",
+        "git commit -m 'gh pr create later'",
+        [("git", "commit", "-m")],
+    ),
+    HostileCommand(
+        "quoted-chain",
+        'echo "done && gh pr create --draft"',
+        [("echo", "done && gh pr create --draft")],
+    ),
+    HostileCommand(
+        "and-chain",
+        "cd /tmp && gh pr create --draft",
+        [("cd", "/tmp"), ("gh", "pr", "create")],
+    ),
+    HostileCommand(
+        "semicolon-chain",
+        "true; gh pr ready 3",
+        [("true",), ("gh", "pr", "ready")],
+    ),
+    HostileCommand(
+        "pipe",
+        "gh pr create --fill | cat",
+        [("gh", "pr", "create"), ("cat",)],
+    ),
+    HostileCommand(
+        "newline-chain",
+        "cd /tmp\ngh pr ready 4",
+        [("cd", "/tmp"), ("gh", "pr", "ready")],
+    ),
+    HostileCommand(
+        "trailing-comment",
+        "echo hi # gh pr create",
+        [("echo", "hi")],
+    ),
+    HostileCommand(
+        "heredoc-body",
+        "cat > body.md <<'EOF'\ngh pr create opens the PR\nEOF",
+        [("cat",)],
+    ),
+    HostileCommand(
+        "heredoc-unbalanced-quote",
+        "cat > notes.md <<'EOF'\nthe model's partition\nEOF",
+        [("cat",)],
+    ),
+    HostileCommand(
+        "heredoc-then-command",
+        "cat > body.md <<'EOF'\ntext\nEOF\ngh pr create --body-file body.md",
+        [("cat",), ("gh", "pr", "create")],
+    ),
+    HostileCommand(
+        "command-substitution",
+        'echo "$(gh pr create --draft)"',
+        [("echo",), ("gh", "pr", "create")],
+    ),
+]

@@ -59,3 +59,11 @@ Nothing else. No preamble, no summary, no recommendations section.
   - A test asserts a module constant, not the value at the call site.
 
   Example: `nibflow/test_nibflow.py:225`. A new early check made these rows exit before the branch that they cover.
+
+- **Text in a structured syntax that the code treats as a flat string.** A shell command, a tmux target, and a path have quotes, separators, chained commands, heredocs, and escapes. Look for these signs:
+  - A regex, `in`, or `split` reads a value out of a whole command line. Test it with the value in a quoted argument, in a second command after `&&` or `;`, and in a heredoc body.
+  - An f-string puts a key or a path into a target that another program parses. Test it with a `.`, a `:`, a space, and a quote in the value.
+  - A parser such as `shlex.split` or `Path.resolve` gets text from outside. Find what occurs when it raises. Make sure that the result (fail open or fail closed) is the result that the plan chose.
+  - A hook reads `tool_input["command"]` and its tests do not run each row of `~/.config/claude/hooks/hostile_commands.py`.
+
+  Example: `claude/hooks/pr-prose-gate.py:82` at `855ffc3`. A regex found `gh pr create` in quoted text and after a `cd` to another repo.

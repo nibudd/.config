@@ -6,6 +6,8 @@ from pathlib import Path
 
 import pytest
 
+from hostile_commands import HOSTILE_COMMANDS
+
 HOOK = Path(__file__).with_name("pr-prose-gate.py")
 _spec = importlib.util.spec_from_file_location("pr_prose_gate", HOOK)
 gate = importlib.util.module_from_spec(_spec)
@@ -170,3 +172,21 @@ def test_violations_flag_ticket_keys(prefix, number, flagged):
 
 def test_violations_skip_markdown():
     assert list(gate.violations([("notes.md", 1, "see " + "PROG" + "-1225")])) == []
+
+
+PR_SUBCOMMANDS = {("gh", "pr", "create"), ("gh", "pr", "ready")}
+GATE_GAPS = {
+    "heredoc-body": "the gate parses heredoc body lines as commands",
+    "command-substitution": "the gate does not parse $(...)",
+}
+
+
+def gate_case(case):
+    marks = [pytest.mark.xfail(strict=True, reason=GATE_GAPS[case.id])] if case.id in GATE_GAPS else []
+    return pytest.param(case, id=case.id, marks=marks)
+
+
+@pytest.mark.parametrize("case", [gate_case(case) for case in HOSTILE_COMMANDS])
+def test_gate_finds_pr_call_only_where_one_runs(tmp_path, case):
+    runs_pr_call = any(run[:3] in PR_SUBCOMMANDS for run in case.runs)
+    assert (gate.pr_target(str(tmp_path), case.line) is not None) == runs_pr_call
