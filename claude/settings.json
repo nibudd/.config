@@ -2,12 +2,12 @@
   "env": {
     "MCP_TIMEOUT": "60000"
   },
-  "model": "opus[1m]",
   "attribution": {
     "commit": "",
     "pr": "",
     "sessionUrl": false
   },
+  "model": "opus[1m]",
   "hooks": {
     "SessionStart": [
       {
@@ -47,15 +47,15 @@
             "type": "command",
             "command": "$HOME/.claude/hooks/commit-gate.py",
             "if": "Bash(git commit*)",
-            "onFailure": "block",
-            "timeout": 600
+            "timeout": 600,
+            "onFailure": "block"
           },
           {
             "type": "command",
             "command": "$HOME/.claude/hooks/commit-gate.py",
             "if": "Bash(git -C * commit*)",
-            "onFailure": "block",
-            "timeout": 600
+            "timeout": 600,
+            "onFailure": "block"
           },
           {
             "type": "command",
@@ -101,10 +101,10 @@
   "modelSettings": {
     "claude-opus-5-5": {}
   },
-  "skipAutoPermissionPrompt": true,
-  "voiceEnabled": true,
   "voice": {
     "enabled": true,
     "mode": "hold"
-  }
+  },
+  "skipAutoPermissionPrompt": true,
+  "voiceEnabled": true
 }
