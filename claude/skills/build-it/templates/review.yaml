@@ -9,5 +9,6 @@
 #       refuted: false
 #       refutation: null
 #       call: null   # fix | skip, the user's call
+#       pattern: <patterns.md entry heading>   # optional; set only on a lean pattern note, which has refuted: false and call: skip
 #       approach: false   # round 2 only: true when the fix must change approach.md or an agreed decision
 # Write the rounds as a list under a top-level `rounds:` key.

@@ -47,6 +47,8 @@ In the `lean` profile, only round 1 runs. Change round 1 as follows:
 - Tell it to report at most three findings, the most severe first.
 - Tell it to report only a defect that stops an acceptance criterion from working in normal use. Tell it to leave out hardening, edge cases, style and test gaps.
 - Tell it to report a defect only when an input that the real callers of the code can produce causes it. Give it the callers and the input sources from `brief.md`. For a local tool that reads the user's own files, a malformed or hostile value in those files is not such an input.
+- Tell it to also return at most three pattern notes, the most important first. A pattern note names one entry of `~/.claude/skills/build-it/patterns.md` by its heading, with a claim and a location. Pattern notes are outside the three-finding limit and outside the acceptance-criteria filter above.
+- Do not send the pattern notes to the refuter. Write each one as a finding in round 1 with an `F` ID, a `pattern: <entry heading>` field, `refuted: false` and `call: skip`. A pattern note never has `call: fix`.
 - Do not run the gate at any tier. Give each surviving finding `call: fix` and each refuted finding `call: skip`. Do not finish with `carried`.
 - If the dispatcher gives `scope: suite_fix`, review only the commit of the step in `plan.yaml` that has `acceptance_none: "fixes a full-suite failure"`. Append the result as a new round.
 - The rest of round 1 does not change.

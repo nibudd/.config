@@ -48,6 +48,16 @@ Return each finding as:
 
 Then, only if you found any, an **Out of scope** heading: one line each for pre-existing bugs this diff neither causes nor worsens — `file:line` and the defect, no failure analysis. These are notes for the caller, not findings, and they are not sent for refutation.
 
+## Pattern notes
+
+Return pattern notes only when the caller asks for them, and no more than the caller allows. Return them under a separate **Pattern notes** heading, after the findings. Each note is an angle 3 critique that names one entry of `~/.claude/skills/build-it/patterns.md` by its heading:
+
+- **pattern** — the entry heading
+- **claim** — one sentence: where the entry is mis-applied or missing
+- **location** — `file:line`
+
+A pattern note does not need an acceptance criterion. If the caller did not ask for notes, return none.
+
 Nothing else. No preamble, no summary, no recommendations section.
 
 ## Gotchas

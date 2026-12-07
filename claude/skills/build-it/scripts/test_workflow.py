@@ -548,6 +548,22 @@ def test_agent_guards_match_the_transition_table():
     assert agent_guards() == (table - resolved_by_script - dispatcher_only) | {workflow.FINISHED}
 
 
+def agent_section(agent: str, heading: str) -> str:
+    text = (AGENTS / agent).read_text()
+    start = text.index(heading) + len(heading)
+    end = text.find("\n## ", start)
+    return text[start : end if end != -1 else len(text)]
+
+
+@pytest.mark.parametrize(
+    ("agent", "heading"),
+    [("bi-review.md", "## Lean profile")],
+)
+def test_lean_sections_ask_for_pattern_notes(agent, heading):
+    section = agent_section(agent, heading)
+    assert "pattern note" in section and "patterns.md" in section
+
+
 @pytest.mark.parametrize("name", ["decisions.yaml", "plan.yaml", "review.yaml", "state.yaml"])
 def test_templates_parse(name):
     yaml.safe_load((BI.parent.parent / "templates" / name).read_text())
