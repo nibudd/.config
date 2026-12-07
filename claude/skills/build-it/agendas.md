@@ -38,7 +38,7 @@ Goal: the user sees every decision point in the solution, and understands each d
 1. Read `brief.md` and, if it exists, `orient.md`.
 2. Find the decision points. A decision point is a place in the solution where two or more defensible choices exist. Include points the user may not know exist: data shape, ownership of a responsibility, error and retry behaviour, where state lives, the seam between modules, what a test pins.
 3. Start the first batch with the list of decision points, one line each. Ask whether the list misses one.
-4. For each point, name the software design pattern that fits (for example Strategy, Adapter, Repository, State, Template Method), or say that no named pattern fits. Say what the pattern costs and what not using it costs.
+4. For each point, choose the software design pattern that fits from `~/.claude/skills/build-it/patterns.md` and cite its entry name, or say that no entry fits. Say what the pattern costs and what not using it costs.
 5. Settle the points in the batches of the mode. Record each as an entry in `decisions.yaml` with `point`, `choice`, `pattern`, `consequence`, `rejected` and `serves`.
 6. A decision that depends on an unconfirmed criterion serves its `Q` ID and stays `proposed`.
 

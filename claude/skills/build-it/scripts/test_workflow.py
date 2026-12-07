@@ -1387,3 +1387,17 @@ def test_pattern_reference_entries_have_every_field_and_an_allowed_source():
         link = re.search(r"^- Source: \[[^\]]+\]\(https?://(?:www\.)?([^/)]+)/[^)]*\)", body, flags=re.M)
         assert link, (name, "Source")
         assert link.group(1) in PATTERN_SOURCE_DOMAINS, (name, link.group(1))
+
+
+@pytest.mark.parametrize(
+    "consumer",
+    [
+        "skills/build-it/agendas.md",
+        "agents/bi-direct.md",
+        "agents/bi-plan.md",
+        "agents/plan-critic.md",
+        "agents/diff-critic.md",
+    ],
+)
+def test_design_consumers_name_the_pattern_reference(consumer):
+    assert "patterns.md" in (BI.parents[3] / consumer).read_text()

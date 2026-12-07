@@ -176,4 +176,4 @@ When the task enters Orient for the first time, run `preview.sh start <key>`. Wh
 - If an agent stops without an `ASK` or a `DONE` line, send it one message that asks it to finish under its contract. If it fails again, tell me and stop.
 - If I am unsure whether something is my call, it is my call.
 
-Reference files for the agents: `agent-contract.md`, `kinds.md`, `tiers.md`, and `~/.claude/skills/build-it/agendas.md`.
+Reference files for the agents: `agent-contract.md`, `kinds.md`, `tiers.md`, `patterns.md`, and `~/.claude/skills/build-it/agendas.md`.
