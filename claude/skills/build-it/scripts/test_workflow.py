@@ -557,7 +557,7 @@ def agent_section(agent: str, heading: str) -> str:
 
 @pytest.mark.parametrize(
     ("agent", "heading"),
-    [("bi-review.md", "## Lean profile")],
+    [("bi-review.md", "## Lean profile"), ("bi-wrap.md", "## Lean profile")],
 )
 def test_lean_sections_ask_for_pattern_notes(agent, heading):
     section = agent_section(agent, heading)

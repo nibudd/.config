@@ -20,6 +20,7 @@ Reads: `state.yaml` (`repos`, `tier`, `reviewer`, `landing`), `brief.md`, `plan.
 - Skip step 4. Review already made a call on every finding.
 - In place of the step 5 `ASK`, write the summary, the marker list and the suite result to `handback.md`. Add each `delegated` decision from `decisions.yaml`: its ID, its point and its choice, one line each.
 - In step 2, if the `state.yaml` `log` already holds a `suite_fails` entry, do not add a step yet. `ASK` the user with the failure output. Add the step and finish with `suite_fails` only when the user tells you to fix it.
+- Write the pattern notes to `handback.md`. A pattern note is a finding with a `pattern` field that names a `patterns.md` entry. List each such finding in `review.yaml` with its ID, pattern, claim and location. If there is none, write that the critic returned no pattern notes.
 - Do step 6 without waiting for approval. Before step 6, if a `TODO: Update Prose` marker remains, `ASK` the user to rewrite the markers and commit. List each marker with its `file:line`. When the user replies, run step 1 again. Do step 6 only when no marker remains.
 
 ## Local landing
@@ -28,7 +29,7 @@ When `state.yaml` `landing` is `local`, the work lands on `base` in the local re
 
 - Skip step 1. Do not run `pr-prose-gate.py`, and do not list or ask about prose markers.
 - Skip step 6. Do not push, and do not open a PR.
-- In the `lean` profile, write the summary and the suite result to `handback.md`, with the `delegated` decisions as in the `lean` profile section above. Do not ask about markers.
+- In the `lean` profile, write the summary and the suite result to `handback.md`, with the `delegated` decisions and the pattern notes as in the `lean` profile section above. Do not ask about markers.
 - In the `full` profile, step 5 stays, without the marker list.
 - Finish with `done`, whatever `reviewer` holds. Do not finish with `agent_review`.
 
