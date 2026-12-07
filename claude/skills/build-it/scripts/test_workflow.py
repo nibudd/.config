@@ -1397,6 +1397,7 @@ def test_pattern_reference_entries_have_every_field_and_an_allowed_source():
         "agents/bi-plan.md",
         "agents/plan-critic.md",
         "agents/diff-critic.md",
+        "skills/workflow-review/SKILL.md",
     ],
 )
 def test_design_consumers_name_the_pattern_reference(consumer):
