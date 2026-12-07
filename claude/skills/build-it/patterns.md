@@ -2,6 +2,8 @@
 
 A menu for design choices. Cite an entry by its heading name, verbatim. Each entry is a summary in our own words; follow the link for the source.
 
+Allowed source domains: domainlanguage.com, refactoring.guru, martinfowler.com, refactoring.com, destroyallsoftware.com, web.stanford.edu. A new source also needs its domain in `PATTERN_SOURCE_DOMAINS` in `scripts/test_workflow.py`.
+
 ## Strategy
 
 - Fits: Several interchangeable ways to do one job, chosen at run time or by configuration.
