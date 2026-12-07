@@ -1360,3 +1360,30 @@ def test_cli_cleanup_deletes_the_branch_when_the_main_checkout_is_off_base(tmp_p
     git_run(main, "fetch", "-q", ".", "CW-1/x:main")
     assert cleanup_entry(work)["action"] == "removed"
     assert branches(main) == ""
+
+
+PATTERNS = BI.parents[1] / "patterns.md"
+PATTERN_SOURCE_DOMAINS = {
+    "domainlanguage.com",
+    "refactoring.guru",
+    "martinfowler.com",
+    "refactoring.com",
+    "destroyallsoftware.com",
+    "web.stanford.edu",
+}
+
+
+def pattern_entries() -> list[tuple[str, str]]:
+    parts = re.split(r"^## (.+)$", PATTERNS.read_text(), flags=re.M)
+    return list(zip(parts[1::2], parts[2::2]))
+
+
+def test_pattern_reference_entries_have_every_field_and_an_allowed_source():
+    entries = pattern_entries()
+    assert entries
+    for name, body in entries:
+        for label in ("Fits", "Costs", "Signs"):
+            assert re.search(rf"^- {label}: \S", body, flags=re.M), (name, label)
+        link = re.search(r"^- Source: \[[^\]]+\]\(https?://(?:www\.)?([^/)]+)/[^)]*\)", body, flags=re.M)
+        assert link, (name, "Source")
+        assert link.group(1) in PATTERN_SOURCE_DOMAINS, (name, link.group(1))
