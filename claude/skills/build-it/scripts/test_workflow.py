@@ -1418,3 +1418,13 @@ def test_pattern_reference_entries_have_every_field_and_an_allowed_source():
 )
 def test_design_consumers_name_the_pattern_reference(consumer):
     assert "patterns.md" in (BI.parents[3] / consumer).read_text()
+
+
+@pytest.mark.parametrize(
+    "agent",
+    ["agents/diff-critic.md", "agents/plan-critic.md", "agents/refuter.md"],
+)
+def test_review_agents_name_the_hypothetical_findings_rule(agent):
+    claude_dir = BI.parents[3]
+    assert "hypothetical-findings.md" in (claude_dir / agent).read_text()
+    assert (claude_dir / "skills/build-it/hypothetical-findings.md").is_file()

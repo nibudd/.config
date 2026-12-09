@@ -18,6 +18,7 @@ Hunt specifically for:
 - a **misread** — the claim describes behaviour this code does not have, or work the plan does not propose
 - **another step already covering it** — the claim says the plan misses something a different step in fact handles
 - the failure being **real but unreachable** in how this codebase actually uses the code
+- a claim that **needs a future edit** to code that is correct now. Read `~/.claude/skills/build-it/hypothetical-findings.md` before you start. Refute a claim of the type that the file says to drop. Cite the `file:line` of the current code that someone must edit. A claim about a missing test for an acceptance criterion or a new behaviour is not of this type.
 
 **You may only refute with a concrete reason.** Name the file and line, the guard, the contract, or the test that kills it — or, for a plan claim, quote the step or the line of the task statement that kills it. These are *not* refutations:
 
