@@ -344,6 +344,13 @@ def repo(tmp_path):
     return path
 
 
+@pytest.fixture(autouse=True)
+def worktree_root(tmp_path, monkeypatch):
+    root = tmp_path / "worktrees"
+    monkeypatch.setenv("BI_WORKTREE_ROOT", str(root))
+    return root
+
+
 def bi(work_root: Path, *args: str) -> subprocess.CompletedProcess[str]:
     env = {**os.environ, "BI_WORK_ROOT": str(work_root)}
     return subprocess.run([sys.executable, str(BI), *args], capture_output=True, text=True, env=env)
@@ -633,7 +640,7 @@ def test_cli_init_works_in_a_new_worktree(tmp_path, ticket, expected_key):
     assert init.returncode == 0, init.stderr
     key = json.loads(init.stdout)["key"]
     assert key == expected_key
-    worktree = tmp_path / "platform-worktrees" / "PROG-2_export"
+    worktree = tmp_path / "worktrees" / "platform_PROG-2_export"
     assert subprocess.run(["git", "-C", str(worktree), "branch", "--show-current"], capture_output=True, text=True).stdout.strip() == "PROG-2/export"
     state = yaml.safe_load((work / key / "state.yaml").read_text())
     assert state["repos"] == [{"path": str(worktree.resolve()), "branch": "PROG-2/export", "base": "main"}]
@@ -666,7 +673,7 @@ def init_worktree_with_ignored(tmp_path: Path, paths: list[str], fifo: str | Non
     subprocess.run(["git", "-C", str(repo), "add", "-f", ".gitignore"], check=True)
     commit_once(repo)
     init = bi(tmp_path / "work", "init", "--repo", str(repo), "--worktree", "feature")
-    return init, tmp_path / "platform-worktrees" / "feature"
+    return init, tmp_path / "worktrees" / "platform_feature"
 
 
 @pytest.mark.parametrize("ignored", [*COPIED, *SKIPPED])
@@ -699,7 +706,7 @@ def test_cli_init_refusals_leave_no_worktree(tmp_path, repo, existing):
     (work / "platform_tidy").mkdir(parents=True)
     (work / "platform_tidy" / existing).write_text("state: plan\n")
     assert bi(work, "init", "--repo", str(repo), "--worktree", "tidy").returncode == 1
-    assert not (tmp_path / "platform-worktrees").exists()
+    assert not (tmp_path / "worktrees").exists()
     assert "tidy" not in subprocess.run(["git", "-C", str(repo), "branch"], capture_output=True, text=True).stdout
 
 
@@ -726,7 +733,7 @@ def test_cli_add_repo_adds_a_worktree(tmp_path, extra, branch):
     before = yaml.safe_load((work / "PROG-2" / "state.yaml").read_text())["repos"]
     added = bi(work, "add-repo", "PROG-2", "--repo", str(second), *extra)
     assert added.returncode == 0, added.stderr
-    worktree = workflow.worktree_path(second.resolve(), branch)
+    worktree = workflow.worktree_path(tmp_path / "worktrees", second.resolve(), branch)
     assert subprocess.run(["git", "-C", str(worktree), "branch", "--show-current"], capture_output=True, text=True).stdout.strip() == branch
     repos = yaml.safe_load((work / "PROG-2" / "state.yaml").read_text())["repos"]
     assert repos == [*before, {"path": str(worktree), "branch": branch, "base": "main"}]
@@ -747,7 +754,7 @@ def test_cli_init_refuses_a_worktree_on_the_default_branch(tmp_path, repo):
     commit_once(repo)
     refused = bi(tmp_path / "work", "init", "--repo", str(repo), "--worktree", "main")
     assert refused.returncode == 1 and "default branch" in refused.stderr
-    assert not (tmp_path / "platform-worktrees").exists()
+    assert not (tmp_path / "worktrees").exists()
 
 
 def test_cli_init_sets_the_reviewer(tmp_path, repo):
@@ -759,13 +766,13 @@ def test_cli_init_sets_the_reviewer(tmp_path, repo):
 @pytest.mark.parametrize(
     ("repo", "branch", "expected"),
     [
-        ("/src/platform", "PROG-2/export", "/src/platform-worktrees/PROG-2_export"),
-        ("/src/.config", "tidy", "/src/.config-worktrees/tidy"),
-        ("/src/api", "a/b/c", "/src/api-worktrees/a_b_c"),
+        ("/src/platform", "PROG-2/export", "/wt/platform_PROG-2_export"),
+        ("/src/.config", "tidy", "/wt/config_tidy"),
+        ("/src/api", "a/b/c", "/wt/api_a_b_c"),
     ],
 )
 def test_worktree_path(repo, branch, expected):
-    assert workflow.worktree_path(Path(repo), branch) == Path(expected)
+    assert workflow.worktree_path(Path("/wt"), Path(repo), branch) == Path(expected)
 
 
 @pytest.mark.parametrize("profile", workflow.PROFILES)
@@ -1165,7 +1172,7 @@ def init_landed_task(tmp_path: Path, init_extra: list[str] | None = None):
     work = tmp_path / "work"
     init = bi(work, "init", "--repo", str(main), "--ticket", "CW-1", "--worktree", "CW-1/x")
     assert init.returncode == 0, init.stderr
-    worktree = tmp_path / "platform-worktrees" / "CW-1_x"
+    worktree = tmp_path / "worktrees" / "platform_CW-1_x"
     return main, work, worktree
 
 

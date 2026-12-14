@@ -23,7 +23,7 @@ Tools:
 2. If `~/.claude-work/<key>/worklog.md` exists, it is an old task. Tell me to use `/build-it-v1` for it, and stop.
 3. If `~/.claude-work/<key>/state.yaml` exists and its `state` is set, resume the task from that state. Tell me the state in one line.
 4. Otherwise, run `$BI init --repo . [--ticket <KEY>] [--profile lean --worktree <branch>] [--reviewer agent]`. It prints the key and creates the task files from the templates.
-   - Use `--profile lean` only when I ask for the lean profile or for an autonomous run. With it, always give `--worktree` with a new branch name: `<ticket>/<slug>` when I name a ticket, else `<slug>`. The slug is two to four words from the task, joined with dashes. `init` creates a git worktree on that branch, next to the repo, and records it in `repos`.
+   - Use `--profile lean` only when I ask for the lean profile or for an autonomous run. With it, always give `--worktree` with a new branch name: `<ticket>/<slug>` when I name a ticket, else `<slug>`. The slug is two to four words from the task, joined with dashes. `init` creates a git worktree on that branch, under `~/dev/worktrees/`, and records it in `repos`.
    - Use `--reviewer agent` when I say that an agent reviews the PR. Otherwise I review it.
 5. If the task touches more than one repo, tell me. The `repos` list in `state.yaml` is the record of every repo and branch.
 

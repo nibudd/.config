@@ -32,6 +32,10 @@ def work_root() -> Path:
     return Path(os.environ.get("BI_WORK_ROOT", Path.home() / ".claude-work"))
 
 
+def worktree_root() -> Path:
+    return Path(os.environ.get("BI_WORKTREE_ROOT", Path.home() / "dev" / "worktrees"))
+
+
 def task_dir(key: str) -> Path:
     return work_root() / key
 
@@ -114,7 +118,7 @@ def cmd_init(args: argparse.Namespace) -> int:
 
 
 def add_worktree(repo: Path, branch: str, base: str | None) -> dict[str, str | None] | None:
-    worktree = workflow.worktree_path(repo, branch)
+    worktree = workflow.worktree_path(worktree_root(), repo, branch)
     added = subprocess.run(["git", "-C", str(repo), "worktree", "add", "-q", "-b", branch, str(worktree)], capture_output=True, text=True)
     if added.returncode != 0:
         print(f"git worktree add failed:\n{added.stderr}", file=sys.stderr)

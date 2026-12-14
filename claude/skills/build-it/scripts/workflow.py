@@ -160,8 +160,8 @@ def derive_key(ticket: str | None, repo: str, branch: str) -> str:
     return f"{repo.lstrip('.')}_{branch.replace('/', '_')}"
 
 
-def worktree_path(repo: Path, branch: str) -> Path:
-    return repo.parent / f"{repo.name}-worktrees" / branch.replace("/", "_")
+def worktree_path(root: Path, repo: Path, branch: str) -> Path:
+    return root / derive_key(None, repo.name, branch)
 
 
 @dataclass(frozen=True)
