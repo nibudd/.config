@@ -21,6 +21,15 @@
             "command": "$HOME/.claude/hooks/worktree-cleanup.sh"
           }
         ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "$HOME/.claude/hooks/tmux-claude-state.sh started",
+            "timeout": 5
+          }
+        ]
       }
     ],
     "Stop": [
@@ -35,6 +44,15 @@
             "type": "command",
             "command": "$HOME/.claude/hooks/code_checks.py",
             "timeout": 600
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "$HOME/.claude/hooks/tmux-claude-state.sh finished",
+            "timeout": 5
           }
         ]
       }
@@ -70,6 +88,15 @@
             "onFailure": "block"
           }
         ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "$HOME/.claude/hooks/tmux-claude-state.sh working",
+            "timeout": 5
+          }
+        ]
       }
     ],
     "PostToolUse": [
@@ -80,6 +107,49 @@
             "type": "command",
             "command": "$HOME/.claude/hooks/code_checks.py",
             "timeout": 120
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "$HOME/.claude/hooks/tmux-claude-state.sh working",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "$HOME/.claude/hooks/tmux-claude-state.sh working",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "Notification": [
+      {
+        "matcher": "permission_prompt|elicitation_dialog",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "$HOME/.claude/hooks/tmux-claude-state.sh waiting",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "$HOME/.claude/hooks/tmux-claude-state.sh ended",
+            "timeout": 5
           }
         ]
       }
