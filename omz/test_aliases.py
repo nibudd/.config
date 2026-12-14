@@ -10,7 +10,6 @@ COMMON = ["claude update"]
 DARWIN = ["brew update", "brew upgrade --no-ask"]
 LINUX = ["sudo apt update", "sudo apt upgrade -y"]
 GCLOUD = ["gcloud components update"]
-GCLOUD_DARWIN = ["gcloud components update-macos-python"]
 
 
 def run_update(tmp_path, ostype, stubs):
@@ -35,7 +34,7 @@ def run_update(tmp_path, ostype, stubs):
 @pytest.mark.parametrize(
     "ostype,os_commands,gcloud_commands",
     [
-        ("darwin24.0", DARWIN, GCLOUD + GCLOUD_DARWIN),
+        ("darwin24.0", DARWIN, GCLOUD),
         ("linux-gnu", LINUX, GCLOUD),
     ],
 )
