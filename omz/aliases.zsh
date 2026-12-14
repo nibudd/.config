@@ -10,9 +10,6 @@ update() {
   echo '> claude update' && claude update
   if (( $+commands[gcloud] )); then
     echo '> gcloud components update' && gcloud components update
-    if [[ $OSTYPE == darwin* ]]; then
-      echo '> gcloud components update-macos-python' && gcloud components update-macos-python
-    fi
   fi
 }
 gauth() {
