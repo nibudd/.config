@@ -1294,6 +1294,31 @@ def test_cli_cleanup_merged_removes_a_merged_worktree(tmp_path, landing):
     assert branches(main) == ""
 
 
+def move_worktree_to_old_path(tmp_path: Path, main: Path, work: Path, worktree: Path) -> Path:
+    old = tmp_path / "platform-worktrees" / "CW-1_x"
+    old.parent.mkdir()
+    git_run(main, "worktree", "move", str(worktree), str(old))
+    state_path = work / "CW-1" / "state.yaml"
+    state = yaml.safe_load(state_path.read_text())
+    state["repos"][0]["path"] = str(old)
+    state_path.write_text(yaml.safe_dump(state))
+    return old
+
+
+@pytest.mark.parametrize("landing", ["local", "pr"])
+def test_cli_cleanup_removes_a_worktree_at_an_old_path(tmp_path, landing):
+    if landing == "local":
+        main, work, worktree = init_landed_task(tmp_path)
+        old = move_worktree_to_old_path(tmp_path, main, work, worktree)
+        entry = cleanup_entry(work)
+    else:
+        main, work, worktree, stub_dir = init_pushed_task(tmp_path, "MERGED", "pr")
+        old = move_worktree_to_old_path(tmp_path, main, work, worktree)
+        (entry,) = sweep(work, stub_dir, "MERGED")
+    assert entry["action"] == "removed"
+    assert not old.exists()
+
+
 def test_cli_cleanup_merged_keeps_an_open_pr(tmp_path):
     main, work, worktree, stub_dir = init_pushed_task(tmp_path, "OPEN")
     (entry,) = sweep(work, stub_dir, "OPEN")
