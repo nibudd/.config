@@ -72,7 +72,7 @@ def default_expansion():
 
 def tab(glyphs: list[str], colour: str) -> str:
     glyph_text = "".join(f" {glyph}" for glyph in glyphs)
-    return f"0:w#[bg=themeblack,fg={colour}]{glyph_text}*#[default]"
+    return f"#[bg=themeblack,fg={colour}]0:w{glyph_text}*#[default]"
 
 
 @pytest.mark.parametrize("option", FORMAT_OPTIONS)

@@ -96,6 +96,7 @@ def registrations() -> list[tuple[str, str | None, str]]:
         ("PreToolUse", None, "working"),
         ("PostToolUse", None, "working"),
         ("Stop", None, "finished"),
+        ("StopFailure", None, "finished"),
         ("Notification", "permission_prompt|elicitation_dialog", "waiting"),
         ("SessionEnd", None, "ended"),
     ],
