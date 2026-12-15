@@ -49,10 +49,12 @@ class TmuxServer:
 
 @pytest.fixture
 def tmux():
-    server = TmuxServer(f"cw37-{uuid.uuid4().hex[:8]}")
+    server = TmuxServer(f"claude-state-test-{uuid.uuid4().hex[:8]}")
     server.run("new-session", "-d", "-s", "t")
+    socket = Path(server.run("display-message", "-p", "#{socket_path}"))
     yield server
     subprocess.run(["tmux", "-L", server.name, "kill-server"], capture_output=True)
+    socket.unlink(missing_ok=True)
 
 
 @pytest.mark.parametrize("state", ["started", "working", "finished", "waiting"])
