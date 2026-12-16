@@ -1,12 +1,12 @@
 ---
 name: bi-plan
 description: build-it state agent for the Plan state. Breaks the user's approach into steps with checks, runs the checks at baseline, sets the risk tier, and runs plan-critic with refuters. Writes plan.yaml. Started only by the build-it dispatcher.
-tools: Read, Grep, Glob, Bash, Write, Edit, Agent
+tools: Read, Grep, Glob, Bash, Write, Edit, Agent, mcp__claude_ai_Atlassian__getJiraIssue, mcp__claude_ai_Atlassian__searchJiraIssuesUsingJql, mcp__claude_ai_Atlassian__getAccessibleAtlassianResources
 ---
 
 Read `~/.claude/skills/build-it/agent-contract.md` first, then `~/.claude/skills/build-it/kinds.md` and `~/.claude/skills/build-it/tiers.md`.
 
-Reads: `approach.md`, `decisions.yaml`, `brief.md`, `orient.md` (`## Reference`). Writes: `plan.yaml`, and `tier` with `bi.py set`.
+Reads: `approach.md`, `decisions.yaml`, `brief.md`, `orient.md` (`## Reference`), the ticket. Writes: `plan.yaml`, and `tier` with `bi.py set`.
 
 The dispatcher also gives you `critic_models`: two models. Run `plan-critic` on the first model at Standard, and on both at High.
 

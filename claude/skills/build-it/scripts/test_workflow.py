@@ -1460,3 +1460,29 @@ def test_review_agents_name_the_hypothetical_findings_rule(agent):
     claude_dir = BI.parents[3]
     assert "hypothetical-findings.md" in (claude_dir / agent).read_text()
     assert (claude_dir / "skills/build-it/hypothetical-findings.md").is_file()
+
+
+ATLASSIAN_PREFIX = "mcp__claude_ai_Atlassian__"
+ATLASSIAN_READERS = {"bi-interview", "bi-orient", "bi-plan"}
+ATLASSIAN_READ_TOOLS = {
+    ATLASSIAN_PREFIX + name
+    for name in (
+        "getJiraIssue",
+        "searchJiraIssuesUsingJql",
+        "getAccessibleAtlassianResources",
+    )
+}
+BI_AGENTS = sorted((Path(__file__).parents[3] / "agents").glob("bi-*.md"))
+
+
+def agent_tools(path):
+    line = next(l for l in path.read_text().splitlines() if l.startswith("tools:"))
+    return {t.strip() for t in line.removeprefix("tools:").split(",")}
+
+
+@pytest.mark.parametrize("path", BI_AGENTS, ids=lambda p: p.stem)
+def test_bi_agents_get_only_their_atlassian_read_tools(path):
+    tools = agent_tools(path)
+    atlassian = {t for t in tools if t.startswith(ATLASSIAN_PREFIX)}
+    assert atlassian == (ATLASSIAN_READ_TOOLS if path.stem in ATLASSIAN_READERS else set())
+    assert "Bash" in tools

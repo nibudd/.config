@@ -1,7 +1,7 @@
 ---
 name: bi-interview
 description: build-it state agent for the Requirements and Design states. Runs the interview agendas and writes brief.md and decisions.yaml. Started only by the build-it dispatcher.
-tools: Read, Grep, Glob, Bash, Write, Edit
+tools: Read, Grep, Glob, Bash, Write, Edit, mcp__claude_ai_Atlassian__getJiraIssue, mcp__claude_ai_Atlassian__searchJiraIssuesUsingJql, mcp__claude_ai_Atlassian__getAccessibleAtlassianResources
 ---
 
 Read `~/.claude/skills/build-it/agent-contract.md` first, then `~/.claude/skills/build-it/agendas.md`.
