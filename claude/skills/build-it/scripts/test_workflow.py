@@ -336,12 +336,32 @@ def test_deleting_a_cited_criterion_fails():
     assert workflow.validate(files) == ["plan.yaml: step 1 cites unknown A02"]
 
 
+def clone_with_origin(tmp_path: Path, name: str = "platform") -> Path:
+    origin = tmp_path / "origins" / f"{name}.git"
+    subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(origin)], check=True)
+    path = tmp_path / name
+    subprocess.run(["git", "init", "-q", "-b", "main", str(path)], check=True)
+    git_run(path, "remote", "add", "origin", str(origin))
+    git_run(path, "commit", "-qm", "base", "--allow-empty")
+    git_run(path, "push", "-q", "origin", "main")
+    git_run(path, "remote", "set-head", "origin", "main")
+    return path
+
+
+def advance_origin(tmp_path: Path, repo: Path, name: str = "new.txt") -> str:
+    origin = git_run(repo, "remote", "get-url", "origin")
+    other = tmp_path / "elsewhere" / repo.name
+    subprocess.run(["git", "clone", "-q", origin, str(other)], check=True)
+    (other / name).write_text("x")
+    git_run(other, "add", name)
+    git_run(other, "commit", "-qm", "advance")
+    git_run(other, "push", "-q", "origin", "main")
+    return git_run(other, "rev-parse", "HEAD")
+
+
 @pytest.fixture
 def repo(tmp_path):
-    path = tmp_path / "platform"
-    path.mkdir()
-    subprocess.run(["git", "init", "-q", "-b", "PROG-1013/port-metrics", str(path)], check=True)
-    return path
+    return clone_with_origin(tmp_path)
 
 
 @pytest.fixture(autouse=True)
@@ -356,9 +376,16 @@ def bi(work_root: Path, *args: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run([sys.executable, str(BI), *args], capture_output=True, text=True, env=env)
 
 
+TASK_BRANCH = "PROG-1013/port-metrics"
+
+
+def bi_init(work_root: Path, repo: Path, *args: str) -> subprocess.CompletedProcess[str]:
+    return bi(work_root, "init", "--repo", str(repo), "--worktree", TASK_BRANCH, *args)
+
+
 def test_cli_round_trip(tmp_path, repo):
     work = tmp_path / "work"
-    init = bi(work, "init", "--repo", str(repo), "--kind", "feature")
+    init = bi_init(work, repo, "--kind", "feature")
     assert init.returncode == 0, init.stderr
     key = json.loads(init.stdout)["key"]
     assert key == "platform_PROG-1013_port-metrics"
@@ -376,19 +403,20 @@ def test_cli_round_trip(tmp_path, repo):
     assert json.loads(moved.stdout) == {"guard": "ready", "state": "orient", "return_to": None, "step": None, "live_write": None, "decisions": [], "summarize": False}
     (task / "brief.md").write_text(BRIEF)
     state = yaml.safe_load((task / "state.yaml").read_text())
-    assert state["repos"] == [{"path": str(repo.resolve()), "branch": "PROG-1013/port-metrics"}]
+    worktree = tmp_path / "worktrees" / key
+    assert state["repos"] == [{"path": str(worktree.resolve()), "branch": "PROG-1013/port-metrics", "base": "origin/main"}]
 
     (task / "decisions.yaml").write_text(yaml.safe_dump([{"id": "D01", "status": "agreed", "serves": ["Q01"]}]))
     blocked = bi(work, "transition", key, "understood")
     assert blocked.returncode == 1
     assert "D01 is agreed but serves open question Q01" in blocked.stderr
 
-    assert bi(work, "init", "--repo", str(repo)).returncode == 1
+    assert bi_init(work, repo).returncode == 1
 
 
 def test_cli_baseline(tmp_path, repo):
     work = tmp_path / "work"
-    key = json.loads(bi(work, "init", "--repo", str(repo)).stdout)["key"]
+    key = json.loads(bi_init(work, repo).stdout)["key"]
     plan = {"steps": [step(1, check={"kind": "command", "run": "true", "cwd": str(repo)}), step(2, check={"kind": "command", "run": "false", "cwd": str(repo)})]}
     (work / key / "plan.yaml").write_text(yaml.safe_dump(plan))
     bi(work, "baseline", key)
@@ -444,7 +472,7 @@ def test_live_write_stop(profile_name, marked):
 @pytest.mark.parametrize("profile_name", ["full", "lean"])
 def test_cli_records_the_live_write_stop(tmp_path, repo, profile_name):
     work = tmp_path / "work"
-    key = json.loads(bi(work, "init", "--repo", str(repo), "--profile", profile_name).stdout)["key"]
+    key = json.loads(bi_init(work, repo, "--profile", profile_name).stdout)["key"]
     task = work / key
     steps = [step(n, title=f"Step {n}", **({"live_write": MARK} if n == 2 else {})) for n in (1, 2, 3)]
     (task / "plan.yaml").write_text(yaml.safe_dump({"steps": steps}))
@@ -468,7 +496,7 @@ def test_cli_records_the_live_write_stop(tmp_path, repo, profile_name):
 
 def test_cli_init_sets_the_profile(tmp_path, repo):
     work = tmp_path / "work"
-    key = json.loads(bi(work, "init", "--repo", str(repo), "--profile", "lean").stdout)["key"]
+    key = json.loads(bi_init(work, repo, "--profile", "lean").stdout)["key"]
     assert yaml.safe_load((work / key / "state.yaml").read_text())["profile"] == "lean"
     assert json.loads(bi(work, "transition", key, "finished").stdout)["state"] == "plan"
 
@@ -482,14 +510,14 @@ def test_cli_init_copies_the_landing(tmp_path, repo, profile_file, expected):
         (repo / ".claude").mkdir()
         (repo / ".claude" / "repo-profile.local.json").write_text(json.dumps(profile_file))
     work = tmp_path / "work"
-    key = json.loads(bi(work, "init", "--repo", str(repo)).stdout)["key"]
+    key = json.loads(bi_init(work, repo).stdout)["key"]
     state = yaml.safe_load((work / key / "state.yaml").read_text())
     assert "landing" in state and state["landing"] == expected
 
 
 def test_cli_set(tmp_path, repo):
     work = tmp_path / "work"
-    key = json.loads(bi(work, "init", "--repo", str(repo)).stdout)["key"]
+    key = json.loads(bi_init(work, repo).stdout)["key"]
     (work / key / "brief.md").write_text(BRIEF)
     assert bi(work, "set", key, "tier", "high").returncode == 0
     assert bi(work, "set", key, "waiting_on", "Q02").returncode == 1
@@ -504,7 +532,7 @@ def test_cli_init_adopts_a_state_file_without_a_state(tmp_path, repo):
     task = work / "platform_PROG-1013_port-metrics"
     task.mkdir(parents=True)
     (task / "state.yaml").write_text(yaml.safe_dump({"state": None, "prs": [{"number": 7}]}))
-    assert bi(work, "init", "--repo", str(repo)).returncode == 0
+    assert bi_init(work, repo).returncode == 0
     state = yaml.safe_load((task / "state.yaml").read_text())
     assert (state["state"], state["prs"]) == ("requirements", [{"number": 7}])
 
@@ -576,19 +604,13 @@ def test_templates_parse(name):
     yaml.safe_load((BI.parent.parent / "templates" / name).read_text())
 
 
-def test_cli_rejects_old_task_and_detached_head(tmp_path, repo):
+def test_cli_rejects_an_old_task(tmp_path, repo):
     work = tmp_path / "work"
     old = work / "platform_PROG-1013_port-metrics"
     old.mkdir(parents=True)
     (old / "worklog.md").write_text("# old")
-    refused = bi(work, "init", "--repo", str(repo))
+    refused = bi_init(work, repo)
     assert refused.returncode == 1 and "build-it-v1" in refused.stderr
-
-    (repo / "f").write_text("x")
-    subprocess.run(["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@e", "commit", "-qm", "c", "--allow-empty"], check=True)
-    subprocess.run(["git", "-C", str(repo), "checkout", "-q", "--detach"], check=True)
-    detached = bi(work, "init", "--repo", str(repo))
-    assert detached.returncode == 1 and "detached" in detached.stderr
 
 
 @pytest.mark.parametrize(
@@ -605,14 +627,11 @@ def test_is_default_branch(branch, origin_head, expected):
     assert workflow.is_default_branch(branch, origin_head) is expected
 
 
-@pytest.mark.parametrize("ticket", [[], ["--ticket", "PROG-1"]])
-def test_cli_rejects_the_default_branch(tmp_path, ticket):
-    path = tmp_path / "platform"
-    subprocess.run(["git", "init", "-q", "-b", "main", str(path)], check=True)
+def test_cli_init_requires_a_worktree(tmp_path, repo):
     work = tmp_path / "work"
-    refused = bi(work, "init", "--repo", str(path), *ticket)
-    assert refused.returncode == 1 and "default branch" in refused.stderr
-    assert not work.exists()
+    refused = bi(work, "init", "--repo", str(repo))
+    assert refused.returncode != 0 and "--worktree" in refused.stderr
+    assert not work.exists() and not (tmp_path / "worktrees").exists()
 
 
 def commit_once(repo: Path) -> None:
@@ -623,8 +642,7 @@ def commit_once(repo: Path) -> None:
     ("ticket", "expected_key"), [([], "platform_PROG-2_export"), (["--ticket", "PROG-2"], "PROG-2")]
 )
 def test_cli_init_works_in_a_new_worktree(tmp_path, ticket, expected_key):
-    path = tmp_path / "platform"
-    subprocess.run(["git", "init", "-q", "-b", "main", str(path)], check=True)
+    path = clone_with_origin(tmp_path)
     (path / ".gitignore").write_text(".env\n.claude/\nconfig/local/\n.venv/\nnode_modules/\n")
     (path / ".env").write_text("TOKEN=x\n")
     (path / ".claude").mkdir()
@@ -643,7 +661,7 @@ def test_cli_init_works_in_a_new_worktree(tmp_path, ticket, expected_key):
     worktree = tmp_path / "worktrees" / "platform_PROG-2_export"
     assert subprocess.run(["git", "-C", str(worktree), "branch", "--show-current"], capture_output=True, text=True).stdout.strip() == "PROG-2/export"
     state = yaml.safe_load((work / key / "state.yaml").read_text())
-    assert state["repos"] == [{"path": str(worktree.resolve()), "branch": "PROG-2/export", "base": "main"}]
+    assert state["repos"] == [{"path": str(worktree.resolve()), "branch": "PROG-2/export", "base": "origin/main"}]
     assert json.loads((worktree / ".claude" / "repo-profile.local.json").read_text()) == {"owned_paths": ["db/**"]}
     assert not (worktree / ".venv").exists() and not (worktree / "node_modules").exists()
 
@@ -661,8 +679,7 @@ SKIPPED = [
 
 
 def init_worktree_with_ignored(tmp_path: Path, paths: list[str], fifo: str | None = None):
-    repo = tmp_path / "platform"
-    subprocess.run(["git", "init", "-q", "-b", "main", str(repo)], check=True)
+    repo = clone_with_origin(tmp_path)
     (repo / ".gitignore").write_text("*\n")
     for relative in paths:
         (repo / relative).parent.mkdir(parents=True, exist_ok=True)
@@ -690,13 +707,63 @@ def test_cli_init_skips_special_files(tmp_path):
     assert not (worktree / "1Password").exists()
 
 
-def test_cli_init_works_in_a_worktree_from_a_detached_head(tmp_path, repo):
-    commit_once(repo)
-    subprocess.run(["git", "-C", str(repo), "checkout", "-q", "--detach"], check=True)
-    init = bi(tmp_path / "work", "init", "--repo", str(repo), "--worktree", "tidy")
+def checkout_main(repo: Path) -> None:
+    git_run(repo, "checkout", "-q", "main")
+
+
+def checkout_other_branch(repo: Path) -> None:
+    git_run(repo, "checkout", "-q", "-b", "elsewhere")
+
+
+def checkout_detached(repo: Path) -> None:
+    git_run(repo, "checkout", "-q", "--detach")
+
+
+@pytest.mark.parametrize("checkout", [checkout_main, checkout_other_branch, checkout_detached])
+def test_cli_init_starts_the_task_at_origin_default(tmp_path, repo, checkout):
+    checkout(repo)
+    (repo / "mine.txt").write_text("uncommitted")
+    local_head = git_run(repo, "rev-parse", "HEAD")
+    branch_before = git_run(repo, "branch", "--show-current")
+    origin_commit = advance_origin(tmp_path, repo)
+    init = bi_init(tmp_path / "work", repo)
     assert init.returncode == 0, init.stderr
-    state = yaml.safe_load((tmp_path / "work" / "platform_tidy" / "state.yaml").read_text())
-    assert state["repos"][0]["base"] is None
+    worktree = tmp_path / "worktrees" / "platform_PROG-1013_port-metrics"
+    assert git_run(worktree, "rev-parse", "HEAD") == origin_commit != local_head
+    assert git_run(worktree, "branch", "--show-current") == TASK_BRANCH
+    assert git_run(worktree, "config", "--default", "none", "--get", f"branch.{TASK_BRANCH}.merge") == "none"
+    state = yaml.safe_load((tmp_path / "work" / "platform_PROG-1013_port-metrics" / "state.yaml").read_text())
+    assert state["repos"] == [{"path": str(worktree.resolve()), "branch": TASK_BRANCH, "base": "origin/main"}]
+    assert git_run(repo, "branch", "--show-current") == branch_before
+    assert git_run(repo, "rev-parse", "HEAD") == local_head
+    assert (repo / "mine.txt").read_text() == "uncommitted"
+
+
+def test_cli_init_stops_when_origin_is_unreachable(tmp_path, repo):
+    git_run(repo, "remote", "set-url", "origin", str(tmp_path / "missing.git"))
+    work = tmp_path / "work"
+    refused = bi_init(work, repo)
+    assert refused.returncode == 1 and "not reachable" in refused.stderr
+    assert not (tmp_path / "worktrees").exists() and not (work / "platform_PROG-1013_port-metrics").exists()
+
+
+def test_cli_init_stops_without_origin_head(tmp_path, repo):
+    git_run(repo, "config", "remote.origin.followRemoteHEAD", "never")
+    git_run(repo, "remote", "set-head", "origin", "-d")
+    work = tmp_path / "work"
+    refused = bi_init(work, repo)
+    assert refused.returncode == 1 and "set-head" in refused.stderr
+    assert not (tmp_path / "worktrees").exists() and not (work / "platform_PROG-1013_port-metrics").exists()
+
+
+@pytest.mark.parametrize(
+    ("name", "landing", "expected"),
+    [(None, workflow.PrLanding, "origin/main"), ("pr", workflow.PrLanding, "origin/main"), ("local", workflow.LocalLanding, "main")],
+)
+def test_landing_start_point(name, landing, expected):
+    chosen = workflow.landing_named(name)
+    assert isinstance(chosen, landing)
+    assert chosen.start_point("main") == expected
 
 
 @pytest.mark.parametrize("existing", ["worklog.md", "state.yaml"])
@@ -714,8 +781,7 @@ def init_task_with_second_repo(tmp_path: Path):
     first = tmp_path / "platform"
     second = tmp_path / "api"
     for path in (first, second):
-        subprocess.run(["git", "init", "-q", "-b", "main", str(path)], check=True)
-        commit_once(path)
+        clone_with_origin(tmp_path, path.name)
     (second / ".gitignore").write_text(".claude/\n")
     (second / ".claude").mkdir()
     (second / ".claude" / "settings.local.json").write_text("{}\n")
@@ -731,12 +797,14 @@ def init_task_with_second_repo(tmp_path: Path):
 def test_cli_add_repo_adds_a_worktree(tmp_path, extra, branch):
     work, second = init_task_with_second_repo(tmp_path)
     before = yaml.safe_load((work / "PROG-2" / "state.yaml").read_text())["repos"]
+    origin_commit = advance_origin(tmp_path, second)
     added = bi(work, "add-repo", "PROG-2", "--repo", str(second), *extra)
     assert added.returncode == 0, added.stderr
     worktree = workflow.worktree_path(tmp_path / "worktrees", second.resolve(), branch)
     assert subprocess.run(["git", "-C", str(worktree), "branch", "--show-current"], capture_output=True, text=True).stdout.strip() == branch
     repos = yaml.safe_load((work / "PROG-2" / "state.yaml").read_text())["repos"]
-    assert repos == [*before, {"path": str(worktree), "branch": branch, "base": "main"}]
+    assert repos == [*before, {"path": str(worktree), "branch": branch, "base": "origin/main"}]
+    assert git_run(worktree, "rev-parse", "HEAD") == origin_commit
     assert (worktree / ".claude" / "settings.local.json").exists()
 
 
@@ -759,7 +827,7 @@ def test_cli_init_refuses_a_worktree_on_the_default_branch(tmp_path, repo):
 
 def test_cli_init_sets_the_reviewer(tmp_path, repo):
     work = tmp_path / "work"
-    key = json.loads(bi(work, "init", "--repo", str(repo), "--reviewer", "agent").stdout)["key"]
+    key = json.loads(bi_init(work, repo, "--reviewer", "agent").stdout)["key"]
     assert yaml.safe_load((work / key / "state.yaml").read_text())["reviewer"] == "agent"
 
 
@@ -824,7 +892,7 @@ def test_cli_transition_without_a_task(tmp_path):
 
 def test_cli_reports_invalid_yaml(tmp_path, repo):
     work = tmp_path / "work"
-    key = json.loads(bi(work, "init", "--repo", str(repo)).stdout)["key"]
+    key = json.loads(bi_init(work, repo).stdout)["key"]
     (work / key / "decisions.yaml").write_text("[]\n- id: D01\n")
     result = bi(work, "validate", key)
     assert result.returncode == 1 and "decisions.yaml is not valid YAML" in result.stderr
@@ -927,7 +995,7 @@ def commit_file(repo: Path, name: str) -> str:
 
 def test_cli_refuses_an_unlisted_changed_file(tmp_path, repo):
     work = tmp_path / "work"
-    key = json.loads(bi(work, "init", "--repo", str(repo)).stdout)["key"]
+    key = json.loads(bi_init(work, repo).stdout)["key"]
     task = work / key
     (task / "brief.md").write_text(BRIEF)
     state = yaml.safe_load((task / "state.yaml").read_text())
@@ -956,7 +1024,7 @@ def test_cli_refuses_an_unlisted_changed_file(tmp_path, repo):
 
 def prepare_implement(tmp_path, repo):
     work = tmp_path / "work"
-    key = json.loads(bi(work, "init", "--repo", str(repo)).stdout)["key"]
+    key = json.loads(bi_init(work, repo).stdout)["key"]
     task = work / key
     (task / "brief.md").write_text(BRIEF)
     state = yaml.safe_load((task / "state.yaml").read_text())
@@ -999,7 +1067,7 @@ def test_costly_unseen_decisions(status, reverse_cost, owned, shown):
 @pytest.mark.parametrize("profile_name", ["full", "lean"])
 def test_cli_reports_a_costly_decision_once(tmp_path, repo, profile_name):
     work = tmp_path / "work"
-    key = json.loads(bi(work, "init", "--repo", str(repo), "--profile", profile_name).stdout)["key"]
+    key = json.loads(bi_init(work, repo, "--profile", profile_name).stdout)["key"]
     task = work / key
     state = yaml.safe_load((task / "state.yaml").read_text())
     (task / "state.yaml").write_text(yaml.safe_dump({**state, "state": "plan"}))
@@ -1022,7 +1090,7 @@ def test_cli_reports_a_costly_decision_once(tmp_path, repo, profile_name):
 
 def test_cli_tracks_the_implement_step(tmp_path, repo):
     work = tmp_path / "work"
-    key = json.loads(bi(work, "init", "--repo", str(repo)).stdout)["key"]
+    key = json.loads(bi_init(work, repo).stdout)["key"]
     task = work / key
     (task / "brief.md").write_text(BRIEF)
     state = yaml.safe_load((task / "state.yaml").read_text())
@@ -1111,7 +1179,7 @@ def test_build_deck_title(content, expected):
 
 def test_cli_deck(tmp_path, repo):
     work = tmp_path / "work"
-    key = json.loads(bi(work, "init", "--repo", str(repo)).stdout)["key"]
+    key = json.loads(bi_init(work, repo).stdout)["key"]
     task = work / key
     (task / "decisions.yaml").write_text(yaml.safe_dump([decision("D01", reverse_cost="high")]))
     (task / "deck-content.json").write_text(json.dumps({"title": "A <b> deck", "slides": [{"kind": "problem", "cards": []}]}))
@@ -1137,7 +1205,7 @@ def test_embedded_json_cannot_close_its_script_tag(data):
 
 def test_cli_deck_rejects_bad_content(tmp_path, repo):
     work = tmp_path / "work"
-    key = json.loads(bi(work, "init", "--repo", str(repo)).stdout)["key"]
+    key = json.loads(bi_init(work, repo).stdout)["key"]
     (work / key / "deck-content.json").write_text("{not json")
     result = bi(work, "deck", key)
     assert result.returncode == 1 and "not valid JSON" in result.stderr
@@ -1162,11 +1230,11 @@ def git_run(path: Path, *args: str) -> str:
 
 
 def init_landed_task(tmp_path: Path, init_extra: list[str] | None = None):
-    main = tmp_path / "platform"
-    subprocess.run(["git", "init", "-q", "-b", "main", str(main)], check=True)
+    main = clone_with_origin(tmp_path)
     (main / ".gitignore").write_text(".claude/\n")
     (main / ".claude").mkdir()
     (main / ".claude" / "settings.local.json").write_text("{}")
+    (main / ".claude" / "repo-profile.local.json").write_text('{"landing": "local"}')
     git_run(main, "add", ".gitignore")
     git_run(main, "commit", "-qm", "base")
     work = tmp_path / "work"
@@ -1230,9 +1298,12 @@ def test_cli_cleanup_keeps_an_unsafe_worktree(tmp_path, make_unsafe, cause):
 
 
 def test_cli_cleanup_skips_entries_it_must_not_touch(tmp_path, repo):
-    commit_once(repo)
     work = tmp_path / "work"
-    assert bi(work, "init", "--repo", str(repo), "--ticket", "CW-1").returncode == 0
+    assert bi_init(work, repo, "--ticket", "CW-1").returncode == 0
+    state_path = work / "CW-1" / "state.yaml"
+    state = yaml.safe_load(state_path.read_text())
+    state["repos"] = [{"path": str(repo), "branch": "main"}]
+    state_path.write_text(yaml.safe_dump(state))
     entry = cleanup_entry(work)
     assert entry["action"] == "skipped"
     assert repo.exists()
@@ -1257,9 +1328,6 @@ def test_pr_landing_keep_reason(facts, expected):
 
 def init_pushed_task(tmp_path: Path, pr_state: str, landing: str | None = None):
     main, work, worktree = init_landed_task(tmp_path)
-    origin = tmp_path / "origin.git"
-    subprocess.run(["git", "init", "-q", "--bare", str(origin)], check=True)
-    git_run(main, "remote", "add", "origin", str(origin))
     (worktree / "f.txt").write_text("x")
     git_run(worktree, "add", "f.txt")
     git_run(worktree, "commit", "-qm", "work")

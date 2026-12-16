@@ -183,8 +183,14 @@ class Landing(ABC):
     @abstractmethod
     def keep_reason(self, facts: WorktreeFacts) -> str | None: ...
 
+    @abstractmethod
+    def start_point(self, default: str) -> str: ...
+
 
 class LocalLanding(Landing):
+    def start_point(self, default: str) -> str:
+        return default
+
     def keep_reason(self, facts: WorktreeFacts) -> str | None:
         if facts.commits_ahead:
             return f"the branch has {facts.commits_ahead} commit(s) that are not on the base branch"
@@ -192,6 +198,9 @@ class LocalLanding(Landing):
 
 
 class PrLanding(Landing):
+    def start_point(self, default: str) -> str:
+        return f"origin/{default}"
+
     def keep_reason(self, facts: WorktreeFacts) -> str | None:
         if facts.pr_state is None:
             return "the branch has no pull request"
@@ -202,6 +211,10 @@ class PrLanding(Landing):
         if facts.commits_ahead:
             return f"the branch has {facts.commits_ahead} commit(s) that are not on origin"
         return None
+
+
+def landing_named(name: str | None) -> Landing:
+    return {None: PrLanding, "pr": PrLanding, "local": LocalLanding}[name]()
 
 
 def is_default_branch(branch: str, origin_head: str | None) -> bool:

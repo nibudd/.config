@@ -79,16 +79,9 @@ def origin_head(repo: Path) -> str | None:
 
 def cmd_init(args: argparse.Namespace) -> int:
     repo = Path(git(Path(args.repo), "rev-parse", "--show-toplevel"))
-    branch = git(repo, "branch", "--show-current")
-    work_branch = args.worktree or branch
-    if not work_branch:
-        print("HEAD is detached, so no branch names the task. Check out a branch or pass --worktree <new branch>.", file=sys.stderr)
-        return 1
+    work_branch = args.worktree
     if workflow.is_default_branch(work_branch, origin_head(repo)):
-        print(
-            f"{work_branch} is the default branch, so the task would commit to it. Create a branch for the task, or pass --worktree <new branch>.",
-            file=sys.stderr,
-        )
+        print(f"{work_branch} is the default branch, so the task would commit to it. Pass --worktree <new branch>.", file=sys.stderr)
         return 1
     key = workflow.derive_key(args.ticket, repo.name, work_branch)
     directory = task_dir(key)
@@ -98,12 +91,10 @@ def cmd_init(args: argparse.Namespace) -> int:
     if read_yaml(directory / "state.yaml", {}).get("state"):
         print(f"{directory} already holds a task; resume it instead", file=sys.stderr)
         return 1
-    if args.worktree:
-        here = add_worktree(repo, args.worktree, branch or None)
-        if here is None:
-            return 1
-    else:
-        here = {"path": str(repo), "branch": branch}
+    landing = repo_landing(repo)
+    here = start_task_branch(repo, work_branch, workflow.landing_named(landing))
+    if here is None:
+        return 1
     directory.mkdir(parents=True, exist_ok=True)
     for template in TEMPLATES.iterdir():
         target = directory / template.name
@@ -111,27 +102,39 @@ def cmd_init(args: argparse.Namespace) -> int:
             shutil.copyfile(template, target)
     existing = {k: v for k, v in read_yaml(directory / "state.yaml", {}).items() if v is not None}
     state = {**read_yaml(TEMPLATES / "state.yaml", {}), **existing}
-    state.update(key=key, kind=args.kind, profile=args.profile, reviewer=args.reviewer, landing=repo_landing(repo), repos=[*[r for r in state.get("repos", []) if r != here], here])
+    state.update(key=key, kind=args.kind, profile=args.profile, reviewer=args.reviewer, landing=landing, repos=[*[r for r in state.get("repos", []) if r != here], here])
     write_yaml(directory / "state.yaml", state)
     print(json.dumps({"key": key, "dir": str(directory)}))
     return 0
 
 
-def add_worktree(repo: Path, branch: str, base: str | None) -> dict[str, str | None] | None:
+def start_task_branch(repo: Path, branch: str, landing: workflow.Landing) -> dict[str, str] | None:
+    fetched = run_git(repo, "fetch", "-q", "origin")
+    if fetched.returncode != 0:
+        print(f"origin is not reachable:\n{fetched.stderr}", file=sys.stderr)
+        return None
+    default = origin_head(repo)
+    if default is None:
+        print(f"origin/HEAD is not set, so the default branch is unknown. Run: git -C {repo} remote set-head origin --auto", file=sys.stderr)
+        return None
+    return add_worktree(repo, branch, landing.start_point(default))
+
+
+def add_worktree(repo: Path, branch: str, start: str) -> dict[str, str] | None:
     worktree = workflow.worktree_path(worktree_root(), repo, branch)
-    added = subprocess.run(["git", "-C", str(repo), "worktree", "add", "-q", "-b", branch, str(worktree)], capture_output=True, text=True)
+    added = run_git(repo, "worktree", "add", "-q", "--no-track", "-b", branch, str(worktree), start)
     if added.returncode != 0:
         print(f"git worktree add failed:\n{added.stderr}", file=sys.stderr)
         return None
     copy_ignored_files(repo, worktree)
-    return {"path": str(worktree), "branch": branch, "base": base}
+    return {"path": str(worktree), "branch": branch, "base": start}
 
 
 def cmd_add_repo(args: argparse.Namespace) -> int:
     repo = Path(git(Path(args.repo), "rev-parse", "--show-toplevel"))
     path = task_dir(args.key) / "state.yaml"
     state = read_yaml(path, {})
-    entry = add_worktree(repo, args.branch or state["repos"][0]["branch"], git(repo, "branch", "--show-current") or None)
+    entry = start_task_branch(repo, args.branch or state["repos"][0]["branch"], workflow.landing_named(state.get("landing")))
     if entry is None:
         return 1
     state["repos"] = [*state["repos"], entry]
@@ -401,7 +404,7 @@ def main() -> int:
     init.add_argument("--kind", choices=workflow.KINDS)
     init.add_argument("--profile", choices=workflow.PROFILES)
     init.add_argument("--reviewer", choices=workflow.REVIEWERS)
-    init.add_argument("--worktree", metavar="BRANCH")
+    init.add_argument("--worktree", metavar="BRANCH", required=True)
     init.set_defaults(func=cmd_init)
     add_repo = sub.add_parser("add-repo")
     add_repo.add_argument("key")
