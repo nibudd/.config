@@ -766,6 +766,75 @@ def test_landing_start_point(name, landing, expected):
     assert chosen.start_point("main") == expected
 
 
+@pytest.mark.parametrize(
+    ("name", "expected"),
+    [(None, None), ("pr", None), ("local", "main")],
+)
+def test_landing_branch_to_sync(name, expected):
+    assert workflow.landing_named(name).branch_to_sync("main") == expected
+
+
+def use_local_landing(repo: Path) -> None:
+    (repo / ".claude").mkdir(exist_ok=True)
+    (repo / ".claude" / "repo-profile.local.json").write_text('{"landing": "local"}')
+
+
+def no_task_created(tmp_path: Path) -> bool:
+    return not (tmp_path / "worktrees").exists() and not (tmp_path / "work" / "platform_PROG-1013_port-metrics").exists()
+
+
+@pytest.mark.parametrize("checkout", [checkout_main, checkout_other_branch])
+def test_cli_init_fast_forwards_the_local_default(tmp_path, repo, checkout):
+    use_local_landing(repo)
+    checkout(repo)
+    (repo / "mine.txt").write_text("uncommitted")
+    branch_before = git_run(repo, "branch", "--show-current")
+    origin_commit = advance_origin(tmp_path, repo)
+    init = bi_init(tmp_path / "work", repo)
+    assert init.returncode == 0, init.stderr
+    assert git_run(repo, "rev-parse", "main") == origin_commit
+    worktree = tmp_path / "worktrees" / "platform_PROG-1013_port-metrics"
+    assert git_run(worktree, "rev-parse", "HEAD") == origin_commit
+    state = yaml.safe_load((tmp_path / "work" / "platform_PROG-1013_port-metrics" / "state.yaml").read_text())
+    assert state["repos"] == [{"path": str(worktree.resolve()), "branch": TASK_BRANCH, "base": "main"}]
+    assert git_run(repo, "branch", "--show-current") == branch_before
+    assert (repo / "mine.txt").read_text() == "uncommitted"
+
+
+@pytest.mark.parametrize("checkout", [checkout_main, checkout_other_branch])
+def test_cli_init_refuses_a_local_default_ahead_of_origin(tmp_path, repo, checkout):
+    use_local_landing(repo)
+    git_run(repo, "commit", "-qm", "local only", "--allow-empty")
+    local_head = git_run(repo, "rev-parse", "HEAD")
+    checkout(repo)
+    advance_origin(tmp_path, repo)
+    refused = bi_init(tmp_path / "work", repo)
+    assert refused.returncode == 1 and "main" in refused.stderr
+    assert git_run(repo, "rev-parse", "main") == local_head
+    assert no_task_created(tmp_path)
+
+
+def test_cli_init_stops_when_an_uncommitted_edit_conflicts(tmp_path, repo):
+    use_local_landing(repo)
+    (repo / "shared.txt").write_text("original")
+    git_run(repo, "add", "shared.txt")
+    git_run(repo, "commit", "-qm", "add shared")
+    git_run(repo, "push", "-q", "origin", "main")
+    local_head = git_run(repo, "rev-parse", "HEAD")
+    origin = git_run(repo, "remote", "get-url", "origin")
+    other = tmp_path / "elsewhere" / "platform"
+    subprocess.run(["git", "clone", "-q", origin, str(other)], check=True)
+    (other / "shared.txt").write_text("changed upstream")
+    git_run(other, "commit", "-qam", "change shared")
+    git_run(other, "push", "-q", "origin", "main")
+    (repo / "shared.txt").write_bytes(b"my edit\n")
+    refused = bi_init(tmp_path / "work", repo)
+    assert refused.returncode != 0
+    assert git_run(repo, "rev-parse", "main") == local_head
+    assert (repo / "shared.txt").read_bytes() == b"my edit\n"
+    assert no_task_created(tmp_path)
+
+
 @pytest.mark.parametrize("existing", ["worklog.md", "state.yaml"])
 def test_cli_init_refusals_leave_no_worktree(tmp_path, repo, existing):
     commit_once(repo)
@@ -1237,6 +1306,7 @@ def init_landed_task(tmp_path: Path, init_extra: list[str] | None = None):
     (main / ".claude" / "repo-profile.local.json").write_text('{"landing": "local"}')
     git_run(main, "add", ".gitignore")
     git_run(main, "commit", "-qm", "base")
+    git_run(main, "push", "-q", "origin", "main")
     work = tmp_path / "work"
     init = bi(work, "init", "--repo", str(main), "--ticket", "CW-1", "--worktree", "CW-1/x")
     assert init.returncode == 0, init.stderr

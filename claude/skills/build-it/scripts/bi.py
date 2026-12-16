@@ -117,7 +117,35 @@ def start_task_branch(repo: Path, branch: str, landing: workflow.Landing) -> dic
     if default is None:
         print(f"origin/HEAD is not set, so the default branch is unknown. Run: git -C {repo} remote set-head origin --auto", file=sys.stderr)
         return None
+    to_sync = landing.branch_to_sync(default)
+    if to_sync and not fast_forward(repo, to_sync, f"origin/{default}"):
+        return None
     return add_worktree(repo, branch, landing.start_point(default))
+
+
+def fast_forward(repo: Path, branch: str, upstream: str) -> bool:
+    ahead = run_git(repo, "rev-list", "--count", f"{upstream}..{branch}")
+    if ahead.returncode == 0 and ahead.stdout.strip() != "0":
+        print(f"{branch} has {ahead.stdout.strip()} commit(s) that {upstream} does not have. Push or rebase it, then init again.", file=sys.stderr)
+        return False
+    checkout = branch_checkout(repo, branch)
+    if checkout:
+        moved = run_git(checkout, "merge", "-q", "--ff-only", upstream)
+    else:
+        moved = run_git(repo, "fetch", "-q", ".", f"{upstream}:{branch}")
+    if moved.returncode != 0:
+        print(f"could not fast-forward {branch} to {upstream}:\n{moved.stderr}", file=sys.stderr)
+        return False
+    return True
+
+
+def branch_checkout(repo: Path, branch: str) -> Path | None:
+    listing = git(repo, "worktree", "list", "--porcelain")
+    for block in listing.split("\n\n"):
+        fields = dict(line.split(" ", 1) for line in block.splitlines() if " " in line)
+        if fields.get("branch") == f"refs/heads/{branch}":
+            return Path(fields["worktree"])
+    return None
 
 
 def add_worktree(repo: Path, branch: str, start: str) -> dict[str, str] | None:

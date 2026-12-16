@@ -186,9 +186,15 @@ class Landing(ABC):
     @abstractmethod
     def start_point(self, default: str) -> str: ...
 
+    @abstractmethod
+    def branch_to_sync(self, default: str) -> str | None: ...
+
 
 class LocalLanding(Landing):
     def start_point(self, default: str) -> str:
+        return default
+
+    def branch_to_sync(self, default: str) -> str | None:
         return default
 
     def keep_reason(self, facts: WorktreeFacts) -> str | None:
@@ -200,6 +206,9 @@ class LocalLanding(Landing):
 class PrLanding(Landing):
     def start_point(self, default: str) -> str:
         return f"origin/{default}"
+
+    def branch_to_sync(self, default: str) -> str | None:
+        return None
 
     def keep_reason(self, facts: WorktreeFacts) -> str | None:
         if facts.pr_state is None:
