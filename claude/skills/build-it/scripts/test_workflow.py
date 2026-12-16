@@ -1624,3 +1624,11 @@ def test_bi_agents_get_only_their_atlassian_read_tools(path):
     atlassian = {t for t in tools if t.startswith(ATLASSIAN_PREFIX)}
     assert atlassian == (ATLASSIAN_READ_TOOLS if path.stem in ATLASSIAN_READERS else set())
     assert "Bash" in tools
+
+
+def test_dispatcher_always_gives_a_worktree():
+    text = (BI.parents[1] / "SKILL.md").read_text()
+    assert "Create a branch for the task" not in text
+    init_line = next(line for line in text.splitlines() if "$BI init" in line)
+    assert "[--profile lean --worktree" not in init_line
+    assert " --worktree <branch>" in init_line

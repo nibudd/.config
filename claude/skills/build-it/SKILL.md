@@ -18,12 +18,12 @@ Tools:
 
 ## 1. Find or start the task
 
-1. Derive the key from my CLAUDE.md rule: the ticket if I name one, else `<repo>_<branch>`. For the `lean` profile, the branch is the new task branch of step 4.
-   - Outside the `lean` profile, if the branch is the default branch of the repo, do not derive a key. The task would commit to that branch. Tell me to create a branch for the task, and stop.
+1. Derive the key from my CLAUDE.md rule: the ticket if I name one, else `<repo>_<branch>`. The branch is the new task branch of step 4.
 2. If `~/.claude-work/<key>/worklog.md` exists, it is an old task. Tell me to use `/build-it-v1` for it, and stop.
 3. If `~/.claude-work/<key>/state.yaml` exists and its `state` is set, resume the task from that state. Tell me the state in one line.
-4. Otherwise, run `$BI init --repo . [--ticket <KEY>] [--profile lean --worktree <branch>] [--reviewer agent]`. It prints the key and creates the task files from the templates.
-   - Use `--profile lean` only when I ask for the lean profile or for an autonomous run. With it, always give `--worktree` with a new branch name: `<ticket>/<slug>` when I name a ticket, else `<slug>`. The slug is two to four words from the task, joined with dashes. `init` creates a git worktree on that branch, under `~/dev/worktrees/`, and records it in `repos`.
+4. Otherwise, run `$BI init --repo . [--ticket <KEY>] --worktree <branch> [--profile lean] [--reviewer agent]`. It prints the key and creates the task files from the templates.
+   - Always give `--worktree` with a new branch name: `<ticket>/<slug>` when I name a ticket, else `<slug>`. The slug is two to four words from the task, joined with dashes. `init` fetches `origin`, creates a git worktree on that branch, under `~/dev/worktrees/`, and records it in `repos`.
+   - Use `--profile lean` only when I ask for the lean profile or for an autonomous run.
    - Use `--reviewer agent` when I say that an agent reviews the PR. Otherwise I review it.
 5. If the task touches more than one repo, tell me. The `repos` list in `state.yaml` is the record of every repo and branch.
 
@@ -98,7 +98,7 @@ Repeat until the state is `done`:
 | pr_review | `bi-review` | `round: pr`, `critic_models` |
 | pr_fix | `bi-implement`, then `bi-review` | `mode: fix`. Then `round: pr_fix`, the fix commits with their branches from the implement summary, `critic_models` |
 
-Give `base` only when the task branch started from a branch other than the default branch of the repo. A stack of task branches is an example. In the `lean` profile, the `base` of each `repos` entry in `state.yaml` records where the task branch started.
+Give `base` only when the task branch started from a branch other than the default branch of the repo. A `base` of `origin/<default>` or `<default>` is the default branch, so do not give it. A stack of task branches is an example. In the `lean` profile, the `base` of each `repos` entry in `state.yaml` records where the task branch started.
 
 In the `lean` profile, when the last `wrap` entry in the `state.yaml` `log` has the guard `suite_fails`, give `bi-review` `scope: suite_fix` in the Review state.
 
