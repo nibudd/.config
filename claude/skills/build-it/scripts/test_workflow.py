@@ -599,6 +599,14 @@ def test_lean_sections_ask_for_pattern_notes(agent, heading):
     assert "pattern note" in section and "patterns.md" in section
 
 
+def test_origin_base_reaches_review_and_wrap_ranges():
+    dispatcher = (BI.parent.parent / "SKILL.md").read_text()
+    wrap = (AGENTS / "bi-wrap.md").read_text()
+    assert "do not give it" not in dispatcher.split("Give `base`")[1].split("\n")[0]
+    assert "in place of the default branch name" in wrap
+    assert "remove a leading `origin/`" in wrap
+
+
 @pytest.mark.parametrize("name", ["decisions.yaml", "plan.yaml", "review.yaml", "state.yaml"])
 def test_templates_parse(name):
     yaml.safe_load((BI.parent.parent / "templates" / name).read_text())

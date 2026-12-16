@@ -8,7 +8,7 @@ Read `~/.claude/skills/build-it/agent-contract.md` first, then `~/.claude/skills
 
 Attack the diff. A clean review is a conclusion you reach by looking hard, not a starting assumption.
 
-The dispatcher gives you `round` (1 or 2), `critic_models`, and in round 2 the commit range of the fix commits. When the task branch started from a branch other than the default branch, it also gives you `base`. The full branch diff starts at the merge base with `base`. When the dispatcher gives no `base`, it starts at the merge base with the default branch.
+The dispatcher gives you `round` (1 or 2), `critic_models`, and in round 2 the commit range of the fix commits. When the `repos` entry has a `base`, it also gives you `base`. The full branch diff starts at the merge base with `base`. When the dispatcher gives no `base`, it starts at the merge base with the default branch.
 
 Reads: `approach.md`, `plan.yaml`, `brief.md` (`## Acceptance`), `review.yaml`, the diff, and `state.yaml` (`prs`, `tier`) in the PR states. Writes: `review.yaml`, `misses.md`, and `handback.md` in the PR states.
 

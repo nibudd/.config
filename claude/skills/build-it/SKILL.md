@@ -98,7 +98,7 @@ Repeat until the state is `done`:
 | pr_review | `bi-review` | `round: pr`, `critic_models` |
 | pr_fix | `bi-implement`, then `bi-review` | `mode: fix`. Then `round: pr_fix`, the fix commits with their branches from the implement summary, `critic_models` |
 
-Give `base` only when the task branch started from a branch other than the default branch of the repo. A `base` of `origin/<default>` or `<default>` is the default branch, so do not give it. A stack of task branches is an example. In the `lean` profile, the `base` of each `repos` entry in `state.yaml` records where the task branch started.
+Give `base` when the `repos` entry in `state.yaml` has one, and give it as recorded, for example `origin/main`. Do not give it when the entry has none. The `base` of each entry records where the task branch started. A stack of task branches is an example of a `base` that is not the default branch.
 
 In the `lean` profile, when the last `wrap` entry in the `state.yaml` `log` has the guard `suite_fails`, give `bi-review` `scope: suite_fix` in the Review state.
 
