@@ -166,6 +166,9 @@
       }
     ]
   },
+  "permissions": {
+    "additionalDirectories": ["~/.claude-work"]
+  },
   "statusLine": {
     "type": "command",
     "command": "$HOME/.claude/statusline.sh"
